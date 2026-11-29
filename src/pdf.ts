@@ -1,6 +1,6 @@
 import {jsPDF} from 'jspdf'
 import {autoTable} from 'jspdf-autotable'
-import type {ExportReport} from './types'
+import type {ExportReport,HoursReport} from './types'
 const decimal=(n:number)=>n.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u00a0/g,' ')
 const money=(n:number)=>`${decimal(n)} zł`
 let fontPromise:Promise<string>|undefined
@@ -40,6 +40,30 @@ export async function makeExportPdf(report:ExportReport,byBuilding=false,font?:s
  }
  const count=doc.getNumberOfPages()
  for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport prac',margin,288);doc.text(`${page} / ${count}`,196,288,{align:'right'})}
+ return doc.output('blob')
+}
+export async function makeHoursPdf(report:HoursReport,font?:string){
+ const doc=new jsPDF({unit:'mm',format:'a4',orientation:'landscape',compress:true,putOnlyUsedFonts:true})
+ doc.addFileToVFS('DejaVuSans.ttf',font||await fontData());doc.addFont('DejaVuSans.ttf','SEBDA','normal');doc.setFont('SEBDA')
+ const margin=12,investor=report.kind==='investor';let y=16
+ const line=(text:string,size=10)=>{doc.setFontSize(size);doc.text(text,margin,y);y+=size*0.45+2.5}
+ line('SEBDA Tynki Maszynowe | Raport prac godzinowych',16)
+ line(report.title,12)
+ if(investor){if(report.investor)line(`Inwestor: ${report.investor}`);line(`Budowa: ${report.site}`)}
+ line(`Okres: ${report.from} – ${report.to}`)
+ line(`Razem: ${decimal(report.totals.hours)} h | Kwota: ${money(report.totals.amount)}`,11)
+ y+=2
+ if(!report.rows.length){line('Brak wpisów w wybranym okresie.',11)}else{
+  const head=['Data','Od – do',...(investor?['Pracownik','Budynek']:['Budowa / budynek']),'Co było robione','Godz.','Stawka / h','Kwota']
+  const body=report.rows.map(r=>[r.date,`${r.start} – ${r.end}`,...(investor?[r.worker,r.building]:[`${r.site}\n${r.building}`]),r.description,decimal(r.hours),money(r.rate),money(r.amount)])
+  const cols:Record<number,{cellWidth:number;halign?:'right'}>=investor
+   ?{0:{cellWidth:22},1:{cellWidth:24},2:{cellWidth:38},3:{cellWidth:32},4:{cellWidth:94},5:{cellWidth:18,halign:'right'},6:{cellWidth:22,halign:'right'},7:{cellWidth:23,halign:'right'}}
+   :{0:{cellWidth:22},1:{cellWidth:24},2:{cellWidth:60},3:{cellWidth:104},4:{cellWidth:18,halign:'right'},5:{cellWidth:22,halign:'right'},6:{cellWidth:23,halign:'right'}}
+  autoTable(doc,{head:[head],body,foot:[[{content:'Razem',colSpan:head.length-3},decimal(report.totals.hours),'',money(report.totals.amount)]],startY:y,margin:{left:margin,right:margin,top:14,bottom:14},
+   styles:{font:'SEBDA',fontStyle:'normal',fontSize:8,cellPadding:2,overflow:'linebreak',textColor:30},headStyles:{fillColor:[0,91,131],textColor:255,fontStyle:'normal'},footStyles:{fillColor:[232,232,237],textColor:20,fontStyle:'normal',halign:'right'},columnStyles:cols,theme:'striped',rowPageBreak:'avoid',showFoot:'lastPage'})
+ }
+ const count=doc.getNumberOfPages()
+ for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport godzinowy',margin,203);doc.text(`${page} / ${count}`,285,203,{align:'right'})}
  return doc.output('blob')
 }
 export function downloadPdf(blob:Blob,fileName:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}

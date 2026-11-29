@@ -1,0 +1,4 @@
+.hero .start-btn,.hero .stop-btn{grid-column:1/-1;justify-self:stretch;border:0;border-radius:18px;padding:22px;font-size:22px;font-weight:800;letter-spacing:.08em;color:#fff;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer}
+.start-btn{background:#30a14e}.stop-btn{background:#d70015}.start-btn:disabled,.stop-btn:disabled{opacity:.45;cursor:default}
+.worker-desc{grid-column:1/-1;color:#f5f5f7}.worker-desc textarea{min-height:80px}
+.worker .reports-box{margin-top:22px}

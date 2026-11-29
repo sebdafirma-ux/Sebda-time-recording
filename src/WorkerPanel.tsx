@@ -1,0 +1,63 @@
+import {useEffect,useMemo,useState} from 'react'
+import {Download,Play,Square} from 'lucide-react'
+import {api} from './api'
+import {periodDates} from './report-periods'
+import type {Bootstrap,HoursReport} from './types'
+
+const hm=(m:number)=>`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`
+const num=(n:number)=>n.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})
+function elapsed(start?:string){if(!start)return'00:00';const m=Math.max(0,Math.floor((Date.now()-new Date(start).getTime())/60000));return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`}
+
+export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;reload:()=>Promise<void>;onMessage:(s:string)=>void}){
+ const active=data.activeShift
+ const [siteId,setSiteId]=useState(''),[buildingId,setBuildingId]=useState(''),[description,setDescription]=useState(''),[busy,setBusy]=useState(false),[,tick]=useState(0)
+ const buildings=useMemo(()=>data.buildings.filter(x=>x.parentId===siteId),[data,siteId])
+ useEffect(()=>{if(!active)return;const id=setInterval(()=>tick(x=>x+1),30000);return()=>clearInterval(id)},[active])
+ const siteName=(id?:string)=>data.sites.find(x=>x.id===id)?.name||'—',buildingName=(id?:string)=>data.buildings.find(x=>x.id===id)?.name||'—'
+ async function start(){setBusy(true);try{await api.start({siteId,buildingId});await reload();setDescription('');onMessage('START zapisany. Czas liczy się od teraz.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ async function stop(){if(!description.trim())return onMessage('Wpisz, co było robione.');setBusy(true);try{const r=await api.stop(description);await reload();setDescription('');setSiteId('');setBuildingId('');onMessage(`STOP zapisany: ${hm(r.minutes)}${r.breakMinutes?` (odjęto ${r.breakMinutes} min przerwy)`:''}. Możesz rozpocząć pracę na kolejnej budowie.`)}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ return <section className="content worker">
+  <div className="hero">
+   <div><span className={`status ${active?'working':''}`}>{active?'Praca trwa':'Praca nierozpoczęta'}</span>
+    <h2>{active?`${siteName(active.siteId)} · ${buildingName(active.buildingId)}`:'Wybierz budowę i budynek'}</h2>
+    <p>{active?'Przed STOP wpisz, co było robione. Po STOP możesz od razu zacząć na innej budowie.':'Rozliczenie godzinowe. Przerwa 30 min odejmowana jest raz dziennie.'}</p></div>
+   <div className="clock">{active?elapsed(active.startedAt):elapsed(undefined)}<small>{active?'trwa (godz. : min.)':'godz. : min.'}</small></div>
+   {!active&&<div className="helper-selects">
+    <label>Budowa<select value={siteId} onChange={e=>{setSiteId(e.target.value);setBuildingId('')}}><option value="">Wybierz budowę…</option>{data.sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    <label>Budynek<select value={buildingId} disabled={!siteId} onChange={e=>setBuildingId(e.target.value)}><option value="">Wybierz budynek…</option>{buildings.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+   </div>}
+   {active&&<label className="worker-desc">Co było robione<textarea required value={description} onChange={e=>setDescription(e.target.value)} placeholder="np. tynk gipsowy, klatka B, 2 piętro"/></label>}
+   {active?<button className="stop-btn" disabled={busy} onClick={stop}><Square/>STOP</button>:<button className="start-btn" disabled={busy||!siteId||!buildingId} onClick={start}><Play/>START</button>}
+  </div>
+  <div className="reports-box worker-today">
+   <div className="reports-head"><div><p className="eyebrow">Dzisiaj</p><h3>Łącznie: {hm(data.todayMinutes)}</h3></div></div>
+   {data.todayEntries?.length?<div className="admin-table-wrap"><table><thead><tr><th>Od</th><th>Do</th><th>Budowa / budynek</th><th>Czas</th><th>Co robione</th></tr></thead><tbody>{data.todayEntries.map((x,i)=><tr key={i}><td>{x.start}</td><td>{x.end}</td><td>{x.site} · {x.building}</td><td>{hm(x.minutes)}</td><td>{x.description}</td></tr>)}</tbody></table></div>:<p className="account-note">Brak zakończonych wpisów z dzisiaj.</p>}
+  </div>
+  <HoursReportBox kind="worker" onMessage={onMessage}/>
+ </section>
+}
+
+export function HoursReportBox({kind,onMessage,sites=[],workers=[]}:{kind:'worker'|'investor';onMessage:(s:string)=>void;sites?:{id:string;name:string}[];workers?:{id:string;name:string}[]}){
+ const init=periodDates('month')
+ const [from,setFrom]=useState(init.from),[to,setTo]=useState(init.to),[siteId,setSiteId]=useState(''),[workerId,setWorkerId]=useState(''),[data,setData]=useState<HoursReport>(),[busy,setBusy]=useState(false)
+ const adminWorker=kind==='worker'&&workers.length>0
+ const ready=from&&to&&from<=to&&(kind!=='investor'||siteId)&&(!adminWorker||workerId)
+ async function load(){if(!ready)return;setBusy(true);try{setData(await api.hoursReport({kind,from,to,siteId,workerId}))}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ async function pdf(){if(!ready)return;setBusy(true);try{const r=await api.hoursReport({kind,from,to,siteId,workerId});setData(r);const {makeHoursPdf,downloadPdf}=await import('./pdf');downloadPdf(await makeHoursPdf(r),`SEBDA-${kind==='investor'?'inwestor':'pracownik'}-${(kind==='investor'?r.site:r.title).replace(/[^\p{L}\p{N}]+/gu,'-')}-${from}-${to}.pdf`);onMessage('PDF gotowy. Pobieranie rozpoczęte.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ useEffect(()=>{if(kind==='worker'&&!adminWorker)load()},[from,to])
+ const p=(x:'day'|'week'|'month')=>{const d=periodDates(x);setFrom(d.from);setTo(d.to)}
+ return <div className="reports-box">
+  <div className="reports-head"><div><p className="eyebrow">Raport PDF</p><h3><Download/>{kind==='investor'?'Raport godzinowy dla inwestora':adminWorker?'Raport pracownika godzinowego':'Mój raport godzin'}</h3></div>
+   <div className="period-buttons"><button onClick={()=>p('day')}>Dzień</button><button onClick={()=>p('week')}>Tydzień</button><button onClick={()=>p('month')}>Miesiąc</button></div></div>
+  <div className="report-range">
+   <label>Od<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Do<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
+   {kind==='investor'&&<label>Budowa (inwestor)<select value={siteId} onChange={e=>setSiteId(e.target.value)}><option value="">Wybierz budowę…</option>{sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+   {adminWorker&&<label>Pracownik<select value={workerId} onChange={e=>setWorkerId(e.target.value)}><option value="">Wybierz pracownika…</option>{workers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+   <button className="secondary" disabled={busy||!ready} onClick={load}>Pokaż</button>
+   <button className="primary" disabled={busy||!ready} onClick={pdf}><Download size={17}/>{busy?'Przygotowywanie…':'Pobierz PDF'}</button>
+  </div>
+  {from>to&&<p className="form-error">Data „Od” nie może być późniejsza niż „Do”.</p>}
+  {data&&<><p className="report-total">{data.rows.length} wpisów · {num(data.totals.hours)} h · {num(data.totals.amount)} zł</p>
+   {data.rows.length>0&&<div className="admin-table-wrap report-table"><table><thead><tr><th>Data</th><th>Od–do</th>{kind==='investor'&&<th>Pracownik</th>}<th>Budowa / budynek</th><th>Co robione</th><th>Godz.</th><th>Stawka</th><th>Kwota</th></tr></thead><tbody>{data.rows.map((r,i)=><tr key={i}><td>{r.date}</td><td>{r.start}–{r.end}</td>{kind==='investor'&&<td>{r.worker}</td>}<td>{r.site} · {r.building}</td><td>{r.description}</td><td>{num(r.hours)}</td><td>{num(r.rate)} zł</td><td>{num(r.amount)} zł</td></tr>)}</tbody></table></div>}</>}
+ </div>
+}
