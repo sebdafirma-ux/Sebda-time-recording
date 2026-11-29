@@ -6,3 +6,4 @@
 .note-row small{display:block;color:#6e6e73;margin-top:3px}.note-row p{margin:8px 0 0;white-space:pre-wrap;font-size:13px;color:#424245}
 .note-edit{display:grid;gap:8px;min-width:min(360px,100%)}.note-edit div{display:flex;gap:8px;justify-content:flex-end}.problem-text{margin:14px 0}
 @media(max-width:760px){.note-row{display:grid}}
+.cell-input{padding:6px 8px;border-radius:8px;font-size:13px}.inv-editor{margin-top:18px;display:grid;gap:10px}.inv-editor h4{margin:10px 0 0}.iconbtn.small{width:28px;height:28px}

@@ -79,6 +79,10 @@ export async function makeInvestorPdf(r:InvestorReport,photos:Record<string,{con
  if(r.crew)line(`Brygada: ${r.crew}`)
  if(r.worker)line(`Pracownik: ${r.worker}`)
  line(`Okres: ${r.from} – ${r.to}`)
+ const uniq=(a:number[])=>[...new Set(a)].sort((x,z)=>x-z)
+ const hRates=uniq(r.hours.rows.map(x=>x.rate)),mRates=uniq(r.meters.rows.map(x=>x.rate))
+ if(hRates.length)line(`${hRates.length>1?'Stawki':'Stawka'} za roboczogodzinę: ${hRates.map(money).join(', ')}`,11)
+ if(mRates.length)line(`${mRates.length>1?'Stawki':'Stawka'} za m²: ${mRates.map(money).join(', ')}`,11)
  y+=2
  const all=!r.investor&&r.site==='Wszystkie budowy'
  if(r.meters.rows.length){line('Roboty rozliczane za m²',12)
@@ -92,6 +96,12 @@ export async function makeInvestorPdf(r:InvestorReport,photos:Record<string,{con
    {0:{cellWidth:22},1:{cellWidth:55},2:{cellWidth:100},3:{cellWidth:38},4:{cellWidth:25},5:{cellWidth:33,halign:'right'}})}
  if(!r.meters.rows.length&&!r.hours.rows.length&&!r.purchases.rows.length)line('Brak wpisów w wybranym okresie i zakresie.',11)
  else line(`Razem wartość prac: ${money(r.total)}`,13)
+ if(y>150){doc.addPage();y=16}
+ y+=8;doc.setFontSize(10);doc.text('Potwierdzam wykonanie prac i zakupów wyszczególnionych w niniejszym raporcie.',margin,y);y+=14
+ const sig=(x:number,title:string,rows:string[])=>{doc.setFontSize(11);doc.text(title,x,y);doc.setFontSize(9);rows.forEach((t,i)=>{const yy=y+12+i*14;doc.text(t,x,yy);doc.setDrawColor(150);doc.line(x+38,yy+1,x+120,yy+1)})}
+ sig(margin,'Wykonawca: SEBDA Tynki Maszynowe',['Imię i nazwisko','Data','Podpis'])
+ sig(150,'Akceptacja kierownika budowy',['Imię i nazwisko','Data','Podpis i pieczątka'])
+ y+=12+3*14
  r.purchases.rows.forEach((x,i)=>{const ph=photos[x.id];if(!x.hasPhoto||!ph)return
   doc.addPage();y=16;line(`Załącznik ${i+1}: ${x.date} · ${x.description} · ${money(x.amount)}`,11)
   try{const fmt=ph.contentType.includes('png')?'PNG':'JPEG',props=doc.getImageProperties(`data:${ph.contentType};base64,${ph.base64}`),maxW=273,maxH=170,sc=Math.min(maxW/props.width,maxH/props.height)
