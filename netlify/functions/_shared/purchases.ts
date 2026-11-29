@@ -6,7 +6,15 @@ export const PURCHASES='Zakupy'
 const PHOTO_FIELD_ID='fldjQys43wHNF1kIy' // Zakupy → Zdjęcie faktury
 const links=(r:RecordRow,key:string)=>Array.isArray(r.fields[key])?r.fields[key] as string[]:[]
 const num=(v:unknown)=>Number.isFinite(Number(v))?Number(v):0
-type Viewer={email:string;name:string}
+type Viewer={email:string;name:string;admin?:boolean}
+const daysAgo=(n:number)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date(Date.now()-n*86400000))
+
+async function uploadPhoto(recordId:string,b:Record<string,unknown>){
+ const token=Netlify.env.get('AIRTABLE_TOKEN'),baseId=Netlify.env.get('AIRTABLE_BASE_ID');if(!token||!baseId)throw new Error('Brak konfiguracji Airtable')
+ const up=await fetch(`https://content.airtable.com/v0/${baseId}/${recordId}/${PHOTO_FIELD_ID}/uploadAttachment`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({contentType:String(b.contentType||'image/jpeg'),file:String(b.base64||''),filename:String(b.filename||'faktura.jpg')})})
+ if(!up.ok)console.error('Purchase photo upload failed',up.status,await up.text())
+ return up.ok
+}
 
 export async function addPurchase(v:Viewer,b:Record<string,unknown>):Promise<[unknown,number]>{
  const siteId=String(b.siteId||''),buildingId=String(b.buildingId||''),description=String(b.description||'').trim(),base64=String(b.base64||'')
@@ -14,16 +22,13 @@ export async function addPurchase(v:Viewer,b:Record<string,unknown>):Promise<[un
  if(!siteId)return[{error:'Wybierz budowę'},400]
  if(!description&&!base64)return[{error:'Dodaj zdjęcie faktury albo wpisz, co było kupione'},400]
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>warsawDate())return[{error:'Nieprawidłowa data'},400]
+ if(!v.admin&&date<daysAgo(7))return[{error:'Zakup można dodać najwyżej 7 dni wstecz'},400]
  if(amountRaw!==undefined&&(!Number.isFinite(amountRaw)||amountRaw<0))return[{error:'Nieprawidłowa kwota'},400]
  if(base64.length>7_000_000)return[{error:'Zdjęcie jest za duże'},413]
  const site=(await list('Budowy',`RECORD_ID()='${esc(siteId)}'`))[0];if(!site)return[{error:'Nieprawidłowa budowa'},403]
  if(buildingId){const bd=(await list('Budynki',`RECORD_ID()='${esc(buildingId)}'`))[0];if(!bd||!links(bd,'Powiązana budowa').includes(siteId))return[{error:'Budynek nie należy do wybranej budowy'},403]}
  const row=await create(PURCHASES,{Opis:description||'Faktura — zdjęcie',Data:date,...(amountRaw!==undefined?{Kwota:Math.round(amountRaw*100)/100}:{}),Budowa:[siteId],...(buildingId?{Budynek:[buildingId]}:{}),'Kto dodał':v.name,'E-mail':v.email})
- if(base64){
-  const token=Netlify.env.get('AIRTABLE_TOKEN'),baseId=Netlify.env.get('AIRTABLE_BASE_ID');if(!token||!baseId)throw new Error('Brak konfiguracji Airtable')
-  const up=await fetch(`https://content.airtable.com/v0/${baseId}/${row.id}/${PHOTO_FIELD_ID}/uploadAttachment`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({contentType:String(b.contentType||'image/jpeg'),file:base64,filename:String(b.filename||'faktura.jpg')})})
-  if(!up.ok){console.error('Purchase photo upload failed',up.status,await up.text());return[{error:'Zakup zapisany, ale zdjęcie nie doszło. Dodaj je jeszcze raz.',id:row.id},502]}
- }
+ if(base64&&!await uploadPhoto(row.id,b))return[{error:'Zakup zapisany, ale zdjęcie nie doszło. Dodaj je jeszcze raz przy zakupie na liście.',id:row.id},502]
  return[{id:row.id},201]
 }
 
@@ -34,8 +39,16 @@ function toRows(rows:RecordRow[],sites:RecordRow[],buildings:RecordRow[]):Purcha
   .sort((a,b)=>b.date.localeCompare(a.date))
 }
 
-export async function myPurchases(email:string){
- const[rows,sites,buildings]=await Promise.all([listFresh(PURCHASES,`LOWER({E-mail})='${esc(email.toLowerCase())}'`),list('Budowy'),list('Budynki')])
+export async function addPurchasePhoto(v:Viewer,id:string,b:Record<string,unknown>):Promise<[unknown,number]>{
+ const base64=String(b.base64||'');if(!base64)return[{error:'Wybierz zdjęcie'},400];if(base64.length>7_000_000)return[{error:'Zdjęcie jest za duże'},413]
+ const row=(await listFresh(PURCHASES,`RECORD_ID()='${esc(id)}'`))[0]
+ if(!row||(!v.admin&&String(row.fields['E-mail']||'').toLowerCase()!==v.email.toLowerCase()))return[{error:'To nie jest Twój zakup'},403]
+ if(!await uploadPhoto(row.id,b))return[{error:'Nie udało się wysłać zdjęcia'},502]
+ return[{ok:true},200]
+}
+
+export async function myPurchases(email:string,admin=false){
+ const[rows,sites,buildings]=await Promise.all([admin?listFresh(PURCHASES):listFresh(PURCHASES,`LOWER({E-mail})='${esc(email.toLowerCase())}'`),list('Budowy'),list('Budynki')])
  const from=new Date(Date.now()-62*86400000).toISOString().slice(0,10)
  return{purchases:toRows(rows.filter(r=>String(r.fields.Data||'')>=from),sites,buildings)}
 }
