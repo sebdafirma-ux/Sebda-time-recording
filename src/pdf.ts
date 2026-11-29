@@ -105,7 +105,7 @@ export async function makeInvestorPdf(r:InvestorReport,photos:Record<string,{con
  r.purchases.rows.forEach((x,i)=>{const ph=photos[x.id];if(!x.hasPhoto||!ph)return
   doc.addPage();y=16;line(`Załącznik ${i+1}: ${x.date} · ${x.description} · ${money(x.amount)}`,11)
   try{const fmt=ph.contentType.includes('png')?'PNG':'JPEG',props=doc.getImageProperties(`data:${ph.contentType};base64,${ph.base64}`),maxW=273,maxH=170,sc=Math.min(maxW/props.width,maxH/props.height)
-   doc.addImage(`data:${ph.contentType};base64,${ph.base64}`,fmt,margin,y,props.width*sc,props.height*sc)}catch{line('Nie udało się wstawić zdjęcia faktury.',10)}})
+   doc.addImage(`data:${ph.contentType};base64,${ph.base64}`,fmt,margin,y,props.width*sc,props.height*sc)}catch{line('Nie udało się wstawić podglądu faktury.',10)}})
  const count=doc.getNumberOfPages()
  for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport dla inwestora',margin,203);doc.text(`${page} / ${count}`,285,203,{align:'right'})}
  return doc.output('blob')
