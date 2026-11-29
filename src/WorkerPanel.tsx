@@ -54,7 +54,7 @@ export function HoursReportBox({kind,onMessage,sites=[],workers=[],admin=false}:
    <label>Od<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Do<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
    {kind==='investor'&&<label>Budowa (inwestor)<select value={siteId} onChange={e=>setSiteId(e.target.value)}><option value="">Wybierz budowę…</option>{sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
    {adminWorker&&<label>Pracownik<select value={workerId} onChange={e=>setWorkerId(e.target.value)}><option value="">Wybierz pracownika…</option>{workers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
-   <button className="secondary" disabled={busy||!ready} onClick={load}>Pokaż</button>
+   <button className="secondary keep" disabled={busy||!ready} onClick={load}>Pokaż</button>
    <button className="primary" disabled={busy||!ready} onClick={pdf}><Download size={17}/>{busy?'Przygotowywanie…':'Pobierz PDF'}</button>
   </div>
   {from>to&&<p className="form-error">Data „Od” nie może być późniejsza niż „Do”.</p>}
