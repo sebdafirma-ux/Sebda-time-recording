@@ -9,7 +9,8 @@ const money=(v:unknown)=>v===undefined||v===null||v===''?'—':`${Number(v).toLo
 
 export default function AccountsPanel({crews,workers,sites,onSaved,onMessage}:{crews:AdminRow[];workers:AdminRow[];sites:Option[];onSaved:()=>Promise<void>;onMessage:(s:string)=>void}){
  const [draft,setDraft]=useState<Draft>(),[busy,setBusy]=useState(false)
- const rows=[...crews.map(r=>({...r,kind:'m2' as Kind,him:r.rate,me:r.investorRate,unit:'m²'})),...workers.map(r=>({...r,kind:'hours' as Kind,him:r.hourlyRate,me:r.investorRate,unit:'h'}))]
+ type Row=AdminRow&{kind:Kind;him:unknown;me:unknown;unit:string}
+ const rows:Row[]=[...crews.map((r):Row=>({...r,kind:'m2' as Kind,him:r.rate,me:r.investorRate,unit:'m²'})),...workers.map((r):Row=>({...r,kind:'hours' as Kind,him:r.hourlyRate,me:r.investorRate,unit:'h'}))]
   .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pl'))
  const set=(k:string,v:unknown)=>setDraft(d=>d&&({...d,[k]:v}))
  async function save(){if(!draft)return;const{kind,id,...body}=draft;delete body.him;delete body.me;delete body.unit
