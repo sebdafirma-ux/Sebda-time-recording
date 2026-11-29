@@ -104,13 +104,12 @@ export async function myShifts(s:WorkerSession,days=31){
 }
 
 export async function appendNote(s:WorkerSession,id:string,b:Record<string,unknown>):Promise<[unknown,number]>{
- const text=String(b.text||'').trim();if(!text)return[{error:'Wpisz notatkę'},400]
+ const text=String(b.text??'').trim()
  const row=(await listFresh(WORKER_SHIFTS,`RECORD_ID()='${esc(id)}'`))[0]
  if(!row||String(row.fields['E-mail']||'').toLowerCase()!==s.email.toLowerCase())return[{error:'To nie jest Twój wpis'},403]
- const old=String(row.fields['Opis prac']||''),stamp=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date())
- const next=(old?old+'\n':'')+`[${stamp}] ${text}`
- await update(WORKER_SHIFTS,row.id,{'Opis prac':next})
- return[{description:next},200]
+ if(!text&&row.fields.Status==='Zakończony')return[{error:'Opis prac nie może być pusty'},400]
+ await update(WORKER_SHIFTS,row.id,{'Opis prac':text})
+ return[{description:text},200]
 }
 
 export async function reportProblem(s:WorkerSession,b:Record<string,unknown>):Promise<[unknown,number]>{

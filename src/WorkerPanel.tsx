@@ -69,16 +69,16 @@ function NotesBox({data,refresh,onMessage}:{data:Bootstrap;refresh:string;onMess
  const buildings=useMemo(()=>data.buildings.filter(x=>x.parentId===siteId),[data,siteId])
  const load=()=>api.myShifts().then(r=>setEntries(r.entries)).catch(e=>onMessage((e as Error).message))
  useEffect(()=>{load()},[refresh])
- async function addNote(id:string){if(!text.trim())return onMessage('Wpisz notatkę.');setBusy(true);try{await api.addNote(id,text);setText('');setOpen('');await load();onMessage('Notatka dopisana.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ async function addNote(id:string){setBusy(true);try{await api.addNote(id,text);setText('');setOpen('');await load();onMessage('Notatka zapisana.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  async function sendProblem(){if(!siteId||!problem.trim())return onMessage('Wybierz budowę i opisz problem.');setBusy(true);try{await api.reportProblem({siteId,buildingId,description:problem});setProblem('');setSiteId('');setBuildingId('');onMessage('Problem zgłoszony. Administrator zobaczy go w zakładce Problemy.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  return <>
   <div className="reports-box">
    <div className="reports-head"><div><p className="eyebrow">Ostatnie 31 dni</p><h3>Notatki do dni pracy</h3></div></div>
-   <p className="account-note">Przy każdym wpisie możesz dopisać, co było robione. Dopisek dostaje datę i godzinę; wcześniejszy opis zostaje.</p>
+   <p className="account-note">Przy każdym wpisie możesz w każdej chwili poprawić albo uzupełnić, co było robione.</p>
    {entries.length?<div className="notes-list">{entries.map(e=><div className="note-row" key={e.id}>
     <div><strong>{e.date.slice(8,10)}.{e.date.slice(5,7)} · {e.start}–{e.active?'trwa':e.end}</strong><small>{e.site} · {e.building}</small>{e.description&&<p>{e.description}</p>}</div>
-    {open===e.id?<div className="note-edit"><textarea autoFocus value={text} onChange={ev=>setText(ev.target.value)} placeholder="Co było robione, uwagi…"/><div><button className="secondary" onClick={()=>{setOpen('');setText('')}}>Anuluj</button><button className="primary" disabled={busy} onClick={()=>addNote(e.id)}>Zapisz</button></div></div>
-     :<button className="table-action" onClick={()=>{setOpen(e.id);setText('')}}>Dopisz notatkę</button>}
+    {open===e.id?<div className="note-edit"><textarea autoFocus value={text} onChange={ev=>setText(ev.target.value)} placeholder="Co było robione, uwagi…" rows={4}/><div><button className="secondary" onClick={()=>{setOpen('');setText('')}}>Anuluj</button><button className="primary" disabled={busy} onClick={()=>addNote(e.id)}>Zapisz</button></div></div>
+     :<button className="table-action" onClick={()=>{setOpen(e.id);setText(e.description)}}>{e.description?'Edytuj notatkę':'Dodaj notatkę'}</button>}
    </div>)}</div>:<p className="account-note">Brak wpisów z ostatnich 31 dni.</p>}
   </div>
   <div className="reports-box">
