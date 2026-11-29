@@ -1,0 +1,10 @@
+.hero .start-btn,.hero .stop-btn{grid-column:1/-1;justify-self:stretch;border:0;border-radius:18px;padding:22px;font-size:22px;font-weight:800;letter-spacing:.08em;color:#fff;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer}
+.start-btn{background:#30a14e}.stop-btn{background:#d70015}.start-btn:disabled,.stop-btn:disabled{opacity:.45;cursor:default}
+.worker-desc{grid-column:1/-1;color:#f5f5f7}.worker-desc textarea{min-height:80px}
+.worker .reports-box{margin-top:22px}
+.notes-list{display:grid;gap:10px;margin-top:12px}.note-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border:1px solid #e5e5ea;border-radius:14px;padding:12px 14px}
+.note-row small{display:block;color:#6e6e73;margin-top:3px}.note-row p{margin:8px 0 0;white-space:pre-wrap;font-size:13px;color:#424245}
+.note-edit{display:grid;gap:8px;min-width:min(360px,100%)}.note-edit div{display:flex;gap:8px;justify-content:flex-end}.problem-text{margin:14px 0}
+@media(max-width:760px){.note-row{display:grid}}
+.cell-input{padding:6px 8px;border-radius:8px;font-size:13px}.inv-editor{margin-top:18px;display:grid;gap:10px}.inv-editor h4{margin:10px 0 0}.iconbtn.small{width:28px;height:28px}
+.file-pick{display:inline-block!important;cursor:pointer;white-space:nowrap}
