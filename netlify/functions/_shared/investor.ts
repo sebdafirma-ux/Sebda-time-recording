@@ -17,8 +17,8 @@ export async function investorReport(from:string,to:string,f:{siteId:string;crew
    const rate=num(r.fields['Stawka inwestora zł/m²'])||num(crew?.fields['Stawka dla inwestora zł/m²'])||num(st?.fields['Stawka zł/m²'])
    return{date:String(r.fields.Data||'').slice(0,10),crew:String(crew?.fields['Nazwa brygady']||'—'),site:String(st?.fields['Nazwa budowy']||r.fields.Budowa||'—'),building:String(r.fields['Budynek / etap']||'—'),zone:String(r.fields['Kondygnacja / strefa']||''),notes:String(r.fields.Uwagi||''),meters,rate,amount:round2(meters*rate)}})
   .sort((a,b)=>a.date.localeCompare(b.date)||a.crew.localeCompare(b.crew,'pl'))
- let email='';if(f.workerId){const w=(await list('Pracownicy godzinowi',`RECORD_ID()='${f.workerId.replace(/'/g,'')}'`))[0];email=String(w?.fields['E-mail logowania']||'-')}else if(f.crewId){email=String(crews.find(x=>x.id===f.crewId)?.fields['E-mail brygadzisty']||'-')}
- const purchases=f.purchases?await purchasesFor(from,to,{siteId:f.siteId,email}):[],pAmount=round2(purchases.reduce((n,r)=>n+r.amount,0))
+ // Zakupy należą do budowy, nie do osoby: liczą się po budowie i okresie, bez względu na wybranego pracownika/brygadę.
+ const purchases=f.purchases?await purchasesFor(from,to,{siteId:f.siteId}):[],pAmount=round2(purchases.reduce((n,r)=>n+r.amount,0))
  const hours=wantHours?await hoursReport('investor',from,to,{siteId:f.siteId,workerId:f.workerId}):undefined
  const mAmount=round2(meterRows.reduce((n,r)=>n+r.amount,0)),hAmount=hours?.totals.amount||0
  return{from,to,scope:f.scope,
