@@ -8,7 +8,7 @@ export const WORKER_SHIFTS='Ewidencja godzinowa'
 export const DAILY_BREAK=30
 export const SITE_INVESTOR_RATE='Stawka godzinowa inwestor zł/h'
 
-export type WorkerSession={email:string;name:string;workerId:string;hourlyRate:number}
+export type WorkerSession={email:string;name:string;workerId:string;hourlyRate:number;investorRate:number}
 const links=(r:RecordRow,key:string)=>Array.isArray(r.fields[key])?r.fields[key] as string[]:[]
 const num=(v:unknown)=>Number.isFinite(Number(v))?Number(v):0
 const round2=(n:number)=>Math.round(n*100)/100
@@ -51,7 +51,7 @@ export async function workerStart(s:WorkerSession,b:Record<string,unknown>):Prom
  if(!site[0]||!siteOpen(site[0]))return[{error:'Ta budowa nie jest dostępna'},403]
  if(!building[0]||!links(building[0],'Powiązana budowa').includes(siteId))return[{error:'Budynek nie należy do wybranej budowy'},403]
  const now=new Date().toISOString(),today=warsawDate()
- const r=await create(WORKER_SHIFTS,{Dzień:`${today} — ${s.name} — ${site[0].fields['Nazwa budowy']||''}`,Data:today,Pracownik:[s.workerId],'E-mail':s.email,Budowa:[siteId],Budynek:[buildingId],Start:now,'Stawka godzinowa':s.hourlyRate,'Stawka inwestora':num(site[0].fields[SITE_INVESTOR_RATE]),Status:'W toku'})
+ const r=await create(WORKER_SHIFTS,{Dzień:`${today} — ${s.name} — ${site[0].fields['Nazwa budowy']||''}`,Data:today,Pracownik:[s.workerId],'E-mail':s.email,Budowa:[siteId],Budynek:[buildingId],Start:now,'Stawka godzinowa':s.hourlyRate,'Stawka inwestora':s.investorRate||num(site[0].fields[SITE_INVESTOR_RATE]),Status:'W toku'})
  return[{shift:{id:r.id,startedAt:now,siteId,buildingId}},201]
 }
 

@@ -1,6 +1,6 @@
 import {jsPDF} from 'jspdf'
 import {autoTable} from 'jspdf-autotable'
-import type {ExportReport,HoursReport} from './types'
+import type {ExportReport,HoursReport,InvestorReport} from './types'
 const decimal=(n:number)=>n.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\u00a0/g,' ')
 const money=(n:number)=>`${decimal(n)} zł`
 let fontPromise:Promise<string>|undefined
@@ -64,6 +64,33 @@ export async function makeHoursPdf(report:HoursReport,font?:string){
  }
  const count=doc.getNumberOfPages()
  for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport godzinowy',margin,203);doc.text(`${page} / ${count}`,285,203,{align:'right'})}
+ return doc.output('blob')
+}
+export async function makeInvestorPdf(r:InvestorReport,font?:string){
+ const doc=new jsPDF({unit:'mm',format:'a4',orientation:'landscape',compress:true,putOnlyUsedFonts:true})
+ doc.addFileToVFS('DejaVuSans.ttf',font||await fontData());doc.addFont('DejaVuSans.ttf','SEBDA','normal');doc.setFont('SEBDA')
+ const margin=12;let y=16
+ const line=(text:string,size=10)=>{doc.setFontSize(size);if(y>190){doc.addPage();y=16}doc.text(text,margin,y);y+=size*0.45+2.5}
+ const styles={font:'SEBDA',fontStyle:'normal' as const,fontSize:8,cellPadding:2,overflow:'linebreak' as const,textColor:30}
+ const table=(head:string[],body:string[][],foot:string[],cols:Record<number,{cellWidth:number;halign?:'right'}>)=>{autoTable(doc,{head:[head],body,foot:[foot],startY:y,margin:{left:margin,right:margin,top:14,bottom:14},styles,headStyles:{fillColor:[0,91,131],textColor:255,fontStyle:'normal'},footStyles:{fillColor:[232,232,237],textColor:20,fontStyle:'normal'},columnStyles:cols,theme:'striped',rowPageBreak:'avoid',showFoot:'lastPage'});y=(doc as jsPDF&{lastAutoTable:{finalY:number}}).lastAutoTable.finalY+9}
+ line('SEBDA Tynki Maszynowe | Raport wykonanych prac',16)
+ if(r.investor)line(`Inwestor: ${r.investor}`,11)
+ line(`Budowa: ${r.site}`)
+ if(r.crew)line(`Brygada: ${r.crew}`)
+ if(r.worker)line(`Pracownik: ${r.worker}`)
+ line(`Okres: ${r.from} – ${r.to}`)
+ y+=2
+ const all=!r.investor&&r.site==='Wszystkie budowy'
+ if(r.meters.rows.length){line('Roboty rozliczane za m²',12)
+  table(['Data','Brygada','Budowa / budynek / strefa','Uwagi','m²','Stawka / m²','Kwota'],r.meters.rows.map(x=>[x.date,x.crew,[all?x.site:'',x.building,x.zone].filter(Boolean).join('\n'),x.notes,decimal(x.meters),money(x.rate),money(x.amount)]),['Razem m²','','','',decimal(r.meters.totals.meters),'',money(r.meters.totals.amount)],
+   {0:{cellWidth:22},1:{cellWidth:40},2:{cellWidth:70},3:{cellWidth:73},4:{cellWidth:20,halign:'right'},5:{cellWidth:23,halign:'right'},6:{cellWidth:25,halign:'right'}})}
+ if(r.hours.rows.length){line('Roboty rozliczane za godziny',12)
+  table(['Data','Od – do','Pracownik','Budowa / budynek','Co było robione','Godz.','Stawka / h','Kwota'],r.hours.rows.map(x=>[x.date,`${x.start} – ${x.end}`,x.worker,[all?x.site:'',x.building].filter(Boolean).join('\n'),x.description,decimal(x.hours),money(x.rate),money(x.amount)]),['Razem godziny','','','','',decimal(r.hours.totals.hours),'',money(r.hours.totals.amount)],
+   {0:{cellWidth:22},1:{cellWidth:24},2:{cellWidth:36},3:{cellWidth:40},4:{cellWidth:83},5:{cellWidth:20,halign:'right'},6:{cellWidth:23,halign:'right'},7:{cellWidth:25,halign:'right'}})}
+ if(!r.meters.rows.length&&!r.hours.rows.length)line('Brak wpisów w wybranym okresie i zakresie.',11)
+ else line(`Razem wartość prac: ${money(r.total)}`,13)
+ const count=doc.getNumberOfPages()
+ for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport dla inwestora',margin,203);doc.text(`${page} / ${count}`,285,203,{align:'right'})}
  return doc.output('blob')
 }
 export function downloadPdf(blob:Blob,fileName:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}

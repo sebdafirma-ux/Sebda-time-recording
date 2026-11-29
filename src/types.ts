@@ -23,3 +23,5 @@ export type PhotoUpload={siteId:string;buildingId:string;crewId?:string;descript
 export type TodayEntry={site:string;building:string;start:string;end:string;minutes:number;description:string}
 export type HoursRow={date:string;worker:string;site:string;building:string;start:string;end:string;hours:number;description:string;rate:number;amount:number}
 export type HoursReport={kind:'worker'|'investor';from:string;to:string;title:string;site:string;investor:string;rows:HoursRow[];totals:{hours:number;amount:number}}
+export type MeterRow={date:string;crew:string;site:string;building:string;zone:string;notes:string;meters:number;rate:number;amount:number}
+export type InvestorReport={from:string;to:string;scope:'all'|'meters'|'hours';site:string;investor:string;crew:string;worker:string;meters:{rows:MeterRow[];totals:{meters:number;amount:number}};hours:{rows:HoursRow[];totals:{hours:number;amount:number}};total:number}
