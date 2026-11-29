@@ -1,4 +1,4 @@
-import {create,esc,list,update,type RecordRow} from './airtable'
+import {create,esc,list,listFresh,update,type RecordRow} from './airtable'
 import {warsawDate} from './report-export'
 import type {HoursReport,HoursRow} from '../../../src/types'
 
@@ -26,8 +26,8 @@ export function settle(startIso:string,end:Date,alreadyDeducted:number,rate:numb
 
 export const timeWarsaw=(iso:unknown)=>iso?new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',hour:'2-digit',minute:'2-digit'}).format(new Date(String(iso))):''
 
-async function activeShift(email:string){return (await list(WORKER_SHIFTS,`AND(${byEmail(email)},{Status}='W toku')`))[0]}
-async function todayRows(email:string){const today=warsawDate();return list(WORKER_SHIFTS,`AND(${byEmail(email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${today}')`)}
+async function activeShift(email:string){return (await listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},{Status}='W toku')`))[0]}
+async function todayRows(email:string){const today=warsawDate();return listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${today}')`)}
 
 export async function workerBootstrap(s:WorkerSession){
  const[sites,buildings,active,today]=await Promise.all([list('Budowy'),list('Budynki'),activeShift(s.email),todayRows(s.email)])
@@ -61,7 +61,7 @@ export async function workerStop(s:WorkerSession,b:Record<string,unknown>):Promi
  const row=await activeShift(s.email)
  if(!row)return[{error:'Brak rozpoczętej pracy'},409]
  const day=String(row.fields.Data||warsawDate()).slice(0,10)
- const sameDay=await list(WORKER_SHIFTS,`AND(${byEmail(s.email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${day}',{Status}='Zakończony')`)
+ const sameDay=await listFresh(WORKER_SHIFTS,`AND(${byEmail(s.email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${day}',{Status}='Zakończony')`)
  const used=sameDay.reduce((n,x)=>n+num(x.fields['Przerwa min']),0)
  const r=settle(String(row.fields.Start),new Date(),used,num(row.fields['Stawka godzinowa'])||s.hourlyRate,num(row.fields['Stawka inwestora']))
  await update(WORKER_SHIFTS,row.id,{Koniec:new Date().toISOString(),'Minuty brutto':r.gross,'Przerwa min':r.pause,'Minuty płatne':r.paid,Kwota:r.amount,'Kwota inwestor':r.investorAmount,'Opis prac':description,Status:'Zakończony'})
@@ -70,7 +70,7 @@ export async function workerStop(s:WorkerSession,b:Record<string,unknown>):Promi
 
 /** kind 'worker' = stawka i kwota pracownika; 'investor' = stawka i kwota dla inwestora. */
 export async function hoursReport(kind:'worker'|'investor',from:string,to:string,filter:{email?:string;workerId?:string;siteId?:string}):Promise<HoursReport>{
- const[rows,sites,buildings,workers]=await Promise.all([list(WORKER_SHIFTS),list('Budowy'),list('Budynki'),list(WORKERS)])
+ const[rows,sites,buildings,workers]=await Promise.all([listFresh(WORKER_SHIFTS),list('Budowy'),list('Budynki'),list(WORKERS)])
  const nm=(t:RecordRow[],id:string,k:string)=>String(t.find(x=>x.id===id)?.fields[k]||'—')
  const picked=rows.filter(r=>{const d=String(r.fields.Data||'').slice(0,10);return r.fields.Status==='Zakończony'&&d>=from&&d<=to
   &&(!filter.email||String(r.fields['E-mail']||'').toLowerCase()===filter.email.toLowerCase())
