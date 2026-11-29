@@ -15,6 +15,8 @@ async function load(table:string,formula?:string){const rows:RecordRow[]=[];let 
 
 export async function list(table:string,formula?:string){const key=`${table}\n${formula||''}`,now=Date.now(),hit=cache.get(key);if(hit&&hit.expires>now)return hit.rows;const inFlight=pending.get(key);if(inFlight)return inFlight;const promise=load(table,formula).then(rows=>{cache.set(key,{expires:Date.now()+CACHE_TTL_MS,rows});return rows}).finally(()=>pending.delete(key));pending.set(key,promise);return promise}
 
+/** Bez cache — dla danych, które muszą być aktualne między instancjami funkcji (start/stop). */
+export const listFresh=(table:string,formula?:string)=>load(table,formula)
 export async function create(table:string,fields:Record<string,unknown>){const row=await request(encodeURIComponent(table),{method:'POST',body:JSON.stringify({records:[{fields}],typecast:true})}).then(x=>x.records[0] as RecordRow);invalidate(table);return row}
 export async function update(table:string,id:string,fields:Record<string,unknown>){const row=await request(encodeURIComponent(table),{method:'PATCH',body:JSON.stringify({records:[{id,fields}],typecast:true})}).then(x=>x.records[0] as RecordRow);invalidate(table);return row}
 export const esc=(value:string)=>value.replace(/['\\\\]/g,'\\\\$&')
