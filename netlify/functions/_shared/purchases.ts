@@ -62,10 +62,13 @@ export async function purchasesFor(from:string,to:string,f:{siteId:string;email?
 /** Zdjęcie faktury przez serwer (linki Airtable wygasają i nie mają CORS), do wklejenia w PDF. */
 export async function purchasePhoto(id:string):Promise<[unknown,number]>{
  const row=(await listFresh(PURCHASES,`RECORD_ID()='${esc(id)}'`))[0]
- const att=Array.isArray(row?.fields['Zdjęcie faktury'])?(row!.fields['Zdjęcie faktury'] as Array<{url:string;type?:string;thumbnails?:{large?:{url:string}}}>)[0]:undefined
+ const all=Array.isArray(row?.fields['Zdjęcie faktury'])?(row!.fields['Zdjęcie faktury'] as Array<{url:string;type?:string;thumbnails?:{large?:{url:string}}}>):[]
+ const att=all.find(a=>String(a.type||'').startsWith('image/'))||all.find(a=>a.thumbnails?.large?.url)||all[0]
  if(!att)return[{error:'Brak zdjęcia'},404]
  const isImage=String(att.type||'image/jpeg').startsWith('image/')
- const res=await fetch(isImage?att.url:(att.thumbnails?.large?.url||att.url));if(!res.ok)return[{error:'Nie udało się pobrać zdjęcia'},502]
+ const src=isImage?att.url:att.thumbnails?.large?.url
+ if(!src)return[{error:'Faktura PDF bez podglądu'},404]
+ const res=await fetch(src);if(!res.ok)return[{error:'Nie udało się pobrać faktury'},502]
  const bytes=new Uint8Array(await res.arrayBuffer());let bin='';for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192))
  return[{contentType:res.headers.get('content-type')||att.type||'image/jpeg',base64:btoa(bin)},200]
 }
