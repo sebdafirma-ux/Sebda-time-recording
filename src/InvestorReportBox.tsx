@@ -42,7 +42,7 @@ export default function InvestorReportBox({sites,crews,workers,onMessage}:{sites
    {q.scope!=='hours'&&<label>Brygada<select value={q.crewId} onChange={e=>{set('crewId',e.target.value);if(e.target.value)set('workerId','')}}><option value="">Wszystkie</option>{crews.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
    {q.scope!=='meters'&&<label>Pracownik godzinowy<select value={q.workerId} onChange={e=>{set('workerId',e.target.value);if(e.target.value)set('crewId','')}}><option value="">Wszyscy</option>{workers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
    <label className="check"><input type="checkbox" checked={q.purchases} onChange={e=>set('purchases',e.target.checked)}/>Dołącz zakupy materiałów (ze zdjęciami faktur)</label>
-   <button className="secondary" disabled={busy||!ok} onClick={load}>{draft?'Wczytaj od nowa':'Przygotuj raport'}</button>
+   <button className="secondary keep" disabled={busy||!ok} onClick={load}>{draft?'Wczytaj od nowa':'Przygotuj raport'}</button>
   </div>
   {!ok&&<p className="form-error">Data „Od” nie może być późniejsza niż „Do”.</p>}
   {draft&&final&&<div className="inv-editor">
