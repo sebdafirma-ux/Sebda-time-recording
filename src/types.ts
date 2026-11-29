@@ -25,3 +25,4 @@ export type HoursRow={date:string;worker:string;site:string;building:string;star
 export type HoursReport={kind:'worker'|'investor';from:string;to:string;title:string;site:string;investor:string;rows:HoursRow[];totals:{hours:number;amount:number}}
 export type MeterRow={date:string;crew:string;site:string;building:string;zone:string;notes:string;meters:number;rate:number;amount:number}
 export type InvestorReport={from:string;to:string;scope:'all'|'meters'|'hours';site:string;investor:string;crew:string;worker:string;meters:{rows:MeterRow[];totals:{meters:number;amount:number}};hours:{rows:HoursRow[];totals:{hours:number;amount:number}};total:number}
+export type MyShift={id:string;date:string;site:string;building:string;start:string;end:string;active:boolean;description:string}

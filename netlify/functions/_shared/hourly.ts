@@ -90,3 +90,34 @@ export async function hoursReport(kind:'worker'|'investor',from:string,to:string
   investor:siteRow?String(siteRow.fields.Inwestor||siteRow.fields['Klient / Generalny wykonawca']||''):'',
   rows:out,totals:{hours:out.reduce((n,r)=>n+r.hours,0),amount:round2(out.reduce((n,r)=>n+r.amount,0))}}
 }
+
+const fmtDate=(d:string)=>d.slice(8,10)+'.'+d.slice(5,7)
+
+/** Wpisy pracownika z ostatnich dni — do dopisywania notatek. */
+export async function myShifts(s:WorkerSession,days=31){
+ const[rows,sites,buildings]=await Promise.all([listFresh(WORKER_SHIFTS,byEmail(s.email)),list('Budowy'),list('Budynki')])
+ const from=new Date(Date.now()-days*86400000).toISOString().slice(0,10)
+ const nm=(t:RecordRow[],id:string,k:string)=>String(t.find(x=>x.id===id)?.fields[k]||'—')
+ return{entries:rows.filter(r=>String(r.fields.Data||'')>=from).sort((a,b)=>String(b.fields.Start||'').localeCompare(String(a.fields.Start||''))).map(r=>({
+  id:r.id,date:String(r.fields.Data||'').slice(0,10),site:nm(sites,links(r,'Budowa')[0],'Nazwa budowy'),building:nm(buildings,links(r,'Budynek')[0],'Nazwa / numer budynku'),
+  start:timeWarsaw(r.fields.Start),end:timeWarsaw(r.fields.Koniec),active:r.fields.Status==='W toku',description:String(r.fields['Opis prac']||'')}))}
+}
+
+export async function appendNote(s:WorkerSession,id:string,b:Record<string,unknown>):Promise<[unknown,number]>{
+ const text=String(b.text??'').trim()
+ const row=(await listFresh(WORKER_SHIFTS,`RECORD_ID()='${esc(id)}'`))[0]
+ if(!row||String(row.fields['E-mail']||'').toLowerCase()!==s.email.toLowerCase())return[{error:'To nie jest Twój wpis'},403]
+ if(!text&&row.fields.Status==='Zakończony')return[{error:'Opis prac nie może być pusty'},400]
+ await update(WORKER_SHIFTS,row.id,{'Opis prac':text})
+ return[{description:text},200]
+}
+
+export async function reportProblem(s:WorkerSession,b:Record<string,unknown>):Promise<[unknown,number]>{
+ const siteId=String(b.siteId||''),buildingId=String(b.buildingId||''),text=String(b.description||'').trim()
+ if(!siteId||!text)return[{error:'Wybierz budowę i opisz problem'},400]
+ const site=(await list('Budowy',`RECORD_ID()='${esc(siteId)}'`))[0];if(!site)return[{error:'Nieprawidłowa budowa'},403]
+ if(buildingId){const bd=(await list('Budynki',`RECORD_ID()='${esc(buildingId)}'`))[0];if(!bd||!links(bd,'Powiązana budowa').includes(siteId))return[{error:'Budynek nie należy do wybranej budowy'},403]}
+ const today=warsawDate()
+ const r=await create('Problemy i dokumentacja',{Temat:`Zgłoszenie ${fmtDate(today)} — ${s.name}`,'Data zgłoszenia':today,Opis:`${text}\n\nZgłosił: ${s.name} (${s.email})`,'Powiązana budowa':[siteId],...(buildingId?{Budynek:[buildingId]}:{})})
+ return[{id:r.id},201]
+}
