@@ -66,7 +66,7 @@ export async function makeHoursPdf(report:HoursReport,font?:string){
  for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport godzinowy',margin,203);doc.text(`${page} / ${count}`,285,203,{align:'right'})}
  return doc.output('blob')
 }
-export async function makeInvestorPdf(r:InvestorReport,font?:string){
+export async function makeInvestorPdf(r:InvestorReport,photos:Record<string,{contentType:string;base64:string}>={},font?:string){
  const doc=new jsPDF({unit:'mm',format:'a4',orientation:'landscape',compress:true,putOnlyUsedFonts:true})
  doc.addFileToVFS('DejaVuSans.ttf',font||await fontData());doc.addFont('DejaVuSans.ttf','SEBDA','normal');doc.setFont('SEBDA')
  const margin=12;let y=16
@@ -87,8 +87,15 @@ export async function makeInvestorPdf(r:InvestorReport,font?:string){
  if(r.hours.rows.length){line('Roboty rozliczane za godziny',12)
   table(['Data','Od – do','Pracownik','Budowa / budynek','Co było robione','Godz.','Stawka / h','Kwota'],r.hours.rows.map(x=>[x.date,`${x.start} – ${x.end}`,x.worker,[all?x.site:'',x.building].filter(Boolean).join('\n'),x.description,decimal(x.hours),money(x.rate),money(x.amount)]),['Razem godziny','','','','',decimal(r.hours.totals.hours),'',money(r.hours.totals.amount)],
    {0:{cellWidth:22},1:{cellWidth:24},2:{cellWidth:36},3:{cellWidth:40},4:{cellWidth:83},5:{cellWidth:20,halign:'right'},6:{cellWidth:23,halign:'right'},7:{cellWidth:25,halign:'right'}})}
- if(!r.meters.rows.length&&!r.hours.rows.length)line('Brak wpisów w wybranym okresie i zakresie.',11)
+ if(r.purchases.rows.length){line('Zakupy materiałów',12)
+  table(['Data','Budowa / budynek','Co kupione','Dodał','Faktura','Kwota'],r.purchases.rows.map((x,i)=>[x.date,[all?x.site:'',x.building].filter(Boolean).join('\n')||x.site,x.description,x.who,x.hasPhoto&&photos[x.id]?`zał. ${i+1}`:'—',money(x.amount)]),['Razem zakupy','','','','',money(r.purchases.totals.amount)],
+   {0:{cellWidth:22},1:{cellWidth:55},2:{cellWidth:100},3:{cellWidth:38},4:{cellWidth:25},5:{cellWidth:33,halign:'right'}})}
+ if(!r.meters.rows.length&&!r.hours.rows.length&&!r.purchases.rows.length)line('Brak wpisów w wybranym okresie i zakresie.',11)
  else line(`Razem wartość prac: ${money(r.total)}`,13)
+ r.purchases.rows.forEach((x,i)=>{const ph=photos[x.id];if(!x.hasPhoto||!ph)return
+  doc.addPage();y=16;line(`Załącznik ${i+1}: ${x.date} · ${x.description} · ${money(x.amount)}`,11)
+  try{const fmt=ph.contentType.includes('png')?'PNG':'JPEG',props=doc.getImageProperties(`data:${ph.contentType};base64,${ph.base64}`),maxW=273,maxH=170,sc=Math.min(maxW/props.width,maxH/props.height)
+   doc.addImage(`data:${ph.contentType};base64,${ph.base64}`,fmt,margin,y,props.width*sc,props.height*sc)}catch{line('Nie udało się wstawić zdjęcia faktury.',10)}})
  const count=doc.getNumberOfPages()
  for(let page=1;page<=count;page++){doc.setPage(page);doc.setFontSize(8);doc.setTextColor(100);doc.text('SEBDA | Raport dla inwestora',margin,203);doc.text(`${page} / ${count}`,285,203,{align:'right'})}
  return doc.output('blob')
