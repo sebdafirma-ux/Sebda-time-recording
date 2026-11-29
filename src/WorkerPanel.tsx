@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react'
 import {Download,Play,Square} from 'lucide-react'
 import {api} from './api'
 import {periodDates} from './report-periods'
-import type {Bootstrap,HoursReport} from './types'
+import type {Bootstrap,HoursReport,MyShift} from './types'
 
 const hm=(m:number)=>`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`
 const num=(n:number)=>n.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -33,14 +33,15 @@ export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;relo
    <div className="reports-head"><div><p className="eyebrow">Dzisiaj</p><h3>Łącznie: {hm(data.todayMinutes)}</h3></div></div>
    {data.todayEntries?.length?<div className="admin-table-wrap"><table><thead><tr><th>Od</th><th>Do</th><th>Budowa / budynek</th><th>Czas</th><th>Co robione</th></tr></thead><tbody>{data.todayEntries.map((x,i)=><tr key={i}><td>{x.start}</td><td>{x.end}</td><td>{x.site} · {x.building}</td><td>{hm(x.minutes)}</td><td>{x.description}</td></tr>)}</tbody></table></div>:<p className="account-note">Brak zakończonych wpisów z dzisiaj.</p>}
   </div>
+  <NotesBox data={data} refresh={`${data.todayMinutes}-${active?.id||''}`} onMessage={onMessage}/>
   <HoursReportBox kind="worker" onMessage={onMessage}/>
  </section>
 }
 
-export function HoursReportBox({kind,onMessage,sites=[],workers=[]}:{kind:'worker'|'investor';onMessage:(s:string)=>void;sites?:{id:string;name:string}[];workers?:{id:string;name:string}[]}){
+export function HoursReportBox({kind,onMessage,sites=[],workers=[],admin=false}:{kind:'worker'|'investor';onMessage:(s:string)=>void;sites?:{id:string;name:string}[];workers?:{id:string;name:string}[];admin?:boolean}){
  const init=periodDates('month')
  const [from,setFrom]=useState(init.from),[to,setTo]=useState(init.to),[siteId,setSiteId]=useState(''),[workerId,setWorkerId]=useState(''),[data,setData]=useState<HoursReport>(),[busy,setBusy]=useState(false)
- const adminWorker=kind==='worker'&&workers.length>0
+ const adminWorker=kind==='worker'&&admin
  const ready=from&&to&&from<=to&&(kind!=='investor'||siteId)&&(!adminWorker||workerId)
  async function load(){if(!ready)return;setBusy(true);try{setData(await api.hoursReport({kind,from,to,siteId,workerId}))}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  async function pdf(){if(!ready)return;setBusy(true);try{const r=await api.hoursReport({kind,from,to,siteId,workerId});setData(r);const {makeHoursPdf,downloadPdf}=await import('./pdf');downloadPdf(await makeHoursPdf(r),`SEBDA-${kind==='investor'?'inwestor':'pracownik'}-${(kind==='investor'?r.site:r.title).replace(/[^\p{L}\p{N}]+/gu,'-')}-${from}-${to}.pdf`);onMessage('PDF gotowy. Pobieranie rozpoczęte.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
@@ -60,4 +61,34 @@ export function HoursReportBox({kind,onMessage,sites=[],workers=[]}:{kind:'worke
   {data&&<><p className="report-total">{data.rows.length} wpisów · {num(data.totals.hours)} h · {num(data.totals.amount)} zł</p>
    {data.rows.length>0&&<div className="admin-table-wrap report-table"><table><thead><tr><th>Data</th><th>Od–do</th>{kind==='investor'&&<th>Pracownik</th>}<th>Budowa / budynek</th><th>Co robione</th><th>Godz.</th><th>Stawka</th><th>Kwota</th></tr></thead><tbody>{data.rows.map((r,i)=><tr key={i}><td>{r.date}</td><td>{r.start}–{r.end}</td>{kind==='investor'&&<td>{r.worker}</td>}<td>{r.site} · {r.building}</td><td>{r.description}</td><td>{num(r.hours)}</td><td>{num(r.rate)} zł</td><td>{num(r.amount)} zł</td></tr>)}</tbody></table></div>}</>}
  </div>
+}
+
+function NotesBox({data,refresh,onMessage}:{data:Bootstrap;refresh:string;onMessage:(s:string)=>void}){
+ const [entries,setEntries]=useState<MyShift[]>([]),[open,setOpen]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(false)
+ const [siteId,setSiteId]=useState(''),[buildingId,setBuildingId]=useState(''),[problem,setProblem]=useState('')
+ const buildings=useMemo(()=>data.buildings.filter(x=>x.parentId===siteId),[data,siteId])
+ const load=()=>api.myShifts().then(r=>setEntries(r.entries)).catch(e=>onMessage((e as Error).message))
+ useEffect(()=>{load()},[refresh])
+ async function addNote(id:string){if(!text.trim())return onMessage('Wpisz notatkę.');setBusy(true);try{await api.addNote(id,text);setText('');setOpen('');await load();onMessage('Notatka dopisana.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ async function sendProblem(){if(!siteId||!problem.trim())return onMessage('Wybierz budowę i opisz problem.');setBusy(true);try{await api.reportProblem({siteId,buildingId,description:problem});setProblem('');setSiteId('');setBuildingId('');onMessage('Problem zgłoszony. Administrator zobaczy go w zakładce Problemy.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ return <>
+  <div className="reports-box">
+   <div className="reports-head"><div><p className="eyebrow">Ostatnie 31 dni</p><h3>Notatki do dni pracy</h3></div></div>
+   <p className="account-note">Przy każdym wpisie możesz dopisać, co było robione. Dopisek dostaje datę i godzinę; wcześniejszy opis zostaje.</p>
+   {entries.length?<div className="notes-list">{entries.map(e=><div className="note-row" key={e.id}>
+    <div><strong>{e.date.slice(8,10)}.{e.date.slice(5,7)} · {e.start}–{e.active?'trwa':e.end}</strong><small>{e.site} · {e.building}</small>{e.description&&<p>{e.description}</p>}</div>
+    {open===e.id?<div className="note-edit"><textarea autoFocus value={text} onChange={ev=>setText(ev.target.value)} placeholder="Co było robione, uwagi…"/><div><button className="secondary" onClick={()=>{setOpen('');setText('')}}>Anuluj</button><button className="primary" disabled={busy} onClick={()=>addNote(e.id)}>Zapisz</button></div></div>
+     :<button className="table-action" onClick={()=>{setOpen(e.id);setText('')}}>Dopisz notatkę</button>}
+   </div>)}</div>:<p className="account-note">Brak wpisów z ostatnich 31 dni.</p>}
+  </div>
+  <div className="reports-box">
+   <div className="reports-head"><div><p className="eyebrow">Do administratora</p><h3>Zgłoś problem</h3></div></div>
+   <div className="report-range">
+    <label>Budowa<select value={siteId} onChange={e=>{setSiteId(e.target.value);setBuildingId('')}}><option value="">Wybierz budowę…</option>{data.sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    <label>Budynek (opcjonalnie)<select value={buildingId} disabled={!siteId} onChange={e=>setBuildingId(e.target.value)}><option value="">—</option>{buildings.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+   </div>
+   <label className="problem-text">Opis problemu<textarea value={problem} onChange={e=>setProblem(e.target.value)} placeholder="np. brak materiału, nieprzygotowane ściany, awaria agregatu"/></label>
+   <button className="primary" disabled={busy||!siteId||!problem.trim()} onClick={sendProblem}>Zgłoś problem</button>
+  </div>
+ </>
 }
