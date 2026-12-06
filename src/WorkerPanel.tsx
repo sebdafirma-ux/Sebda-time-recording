@@ -18,13 +18,13 @@ export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;relo
  async function stop(){setBusy(true);try{const r=await api.stop(description);await reload();setDescription('');setSiteId('');setBuildingId('');onMessage(`STOP zapisany: ${hm(r.minutes)}${r.breakMinutes?` (odjęto ${r.breakMinutes} min przerwy)`:''}${r.capped?'. Zmiana trwała ponad 12 h — policzono maksymalnie 12 h.':''}${description.trim()?'':' Uzupełnij opis prac w Notatkach do dni pracy.'}`)}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  const perks=data.user.perks||[]
  return <section className="content worker">
+  {perks.includes('oi')&&<OiBadge/>}
   <ReminderBar active={Boolean(active)}/>
   {perks.includes('radio')&&<RadioWidget/>}
-  {perks.includes('oi')&&<OiBadge/>}
   <div className="hero">
    <div><span className={`status ${active?'working':''}`}>{active?'Praca trwa':'Praca nierozpoczęta'}</span>
     <h2>{active?`${siteName(active.siteId)} · ${buildingName(active.buildingId)}`:'Wybierz budowę i budynek'}</h2>
-    <p>{active?(Date.now()-new Date(active.startedAt).getTime()>=720*60000?'Minęło 12 h — czas się zatrzymał. Kliknij STOP.':'Wpisz, co było robione, i kliknij STOP. Po STOP możesz od razu zacząć na innej budowie.'):'Rozliczenie godzinowe. Przerwa 30 min odejmowana jest raz dziennie. Maksymalnie 12 h na jedną zmianę.'}</p></div>
+    <p>{active?(Date.now()-new Date(active.startedAt).getTime()>=720*60000?'Minęło 12 h — czas się zatrzymał. Kliknij STOP.':'Wpisz, co było robione, i kliknij STOP. Po STOP możesz od razu zacząć na innej budowie.'):'Rozliczenie godzinowe: liczy się pełny czas od START do STOP, maksymalnie 12 h na jedną zmianę.'}</p></div>
    <div className="clock">{active?elapsed(active.startedAt):elapsed(undefined)}<small>{active?'trwa (godz. : min.)':'godz. : min.'}</small></div>
    {!active&&<div className="helper-selects">
     <label>Budowa<select value={siteId} onChange={e=>{setSiteId(e.target.value);setBuildingId('')}}><option value="">Wybierz budowę…</option>{data.sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
@@ -86,7 +86,7 @@ function NotesBox({data,refresh,onMessage,onChanged}:{data:Bootstrap;refresh:str
    <div className="row"><label>Budowa<select value={draft.siteId} onChange={e=>set('siteId',e.target.value)}><option value="">Wybierz budowę…</option>{data.sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Budynek<select value={draft.buildingId} onChange={e=>set('buildingId',e.target.value)}><option value="">—</option>{draftBuildings.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
    <label>Co było robione<textarea rows={4} value={draft.description} onChange={e=>set('description',e.target.value)} placeholder="Co było robione, uwagi…"/></label>
    {draft.active&&<small>Ta praca jeszcze trwa — zostaw „Do” puste, żeby dalej liczyła się po STOP, albo wpisz godzinę zakończenia.</small>}
-   <small>Maksymalnie 12 h na jedną zmianę. Przerwa 30 min odejmowana raz dziennie. Każda poprawka jest widoczna dla administratora.</small>
+   <small>Maksymalnie 12 h na jedną zmianę. Każda poprawka jest widoczna dla administratora.</small>
    <div><button className="secondary keep" onClick={()=>setDraft(undefined)}>Anuluj</button><button className="primary" disabled={busy} onClick={save}>{busy?'Zapisywanie…':'Zapisz'}</button></div>
   </div>
  return <>

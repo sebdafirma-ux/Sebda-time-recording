@@ -5,7 +5,7 @@ import type {HoursReport,HoursRow} from '../../../src/types'
 // Pracownicy rozliczani za godziny (bez brygady).
 export const WORKERS='Pracownicy godzinowi'
 export const WORKER_SHIFTS='Ewidencja godzinowa'
-export const DAILY_BREAK=30
+export const DAILY_BREAK=0 // bez przerwy: liczy się pełny czas START–STOP
 export const MAX_SHIFT_MIN=12*60
 /** Koniec zmiany nie później niż 12 h od startu. */
 export const capEnd=(startIso:string,end:Date)=>new Date(Math.min(end.getTime(),new Date(startIso).getTime()+MAX_SHIFT_MIN*60000))
