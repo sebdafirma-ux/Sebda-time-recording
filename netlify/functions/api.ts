@@ -2,7 +2,7 @@ import {exportReport,validReportDates,warsawDate} from './_shared/report-export'
 import type{Config,Context}from'@netlify/functions'
 import{admin as identityAdmin,getUser,verifyRequestOrigin}from'@netlify/identity'
 import{create,esc,list,update,type RecordRow}from'./_shared/airtable'
-import{WORKERS,appendNote,hoursReport,myShifts,reportProblem,workerBootstrap,workerStart,workerStop}from'./_shared/hourly'
+import{WORKERS,capEnd,appendNote,hoursReport,myShifts,reportProblem,workerBootstrap,workerStart,workerStop}from'./_shared/hourly'
 import{investorReport}from'./_shared/investor'
 import{addPurchase,addPurchasePhoto,myPurchases,purchasePhoto}from'./_shared/purchases'
 
@@ -66,7 +66,7 @@ async function stop(s:Session,req:Request){
   if(s.role==='worker')return pair(await workerStop(ws(s),await body(req)))
   const table=Netlify.env.get('AIRTABLE_TIME_TABLE')||'Ewidencja czasu pracy',rows=await list(table,`AND({Data}=TODAY(),{Brygadzista}='${esc(s.email)}',{Status}='W toku')`)
   if(!rows[0])return json({error:'Brak rozpoczętego dnia pracy'},409)
-  const end=new Date(),minutes=Math.max(1,Math.round((end.getTime()-new Date(String(rows[0].fields.Start)).getTime())/60000))
+  const end=capEnd(String(rows[0].fields.Start),new Date()),minutes=Math.max(1,Math.round((end.getTime()-new Date(String(rows[0].fields.Start)).getTime())/60000))
   await update(table,rows[0].id,{Koniec:end.toISOString(),Minuty:minutes,Status:'Zakończony'});return json({minutes})
 }
 async function helperStart(s:Session,req:Request){
@@ -81,7 +81,7 @@ async function helperStart(s:Session,req:Request){
 }
 async function helperStop(s:Session){
   const rows=await list('Ewidencja pomocników',`AND({Data}=TODAY(),{E-mail}='${esc(s.email)}',{Status}='W toku')`);if(!rows[0])return json({error:'Brak rozpoczętej pracy'},409)
-  const end=new Date(),gross=Math.max(1,Math.round((end.getTime()-new Date(String(rows[0].fields.Start)).getTime())/60000)),paid=Math.max(0,gross-30),rate=Number(rows[0].fields['Stawka godzinowa']||s.hourlyRate||0),amount=Math.round(paid/60*rate*100)/100
+  const end=capEnd(String(rows[0].fields.Start),new Date()),gross=Math.max(1,Math.round((end.getTime()-new Date(String(rows[0].fields.Start)).getTime())/60000)),paid=Math.max(0,gross-30),rate=Number(rows[0].fields['Stawka godzinowa']||s.hourlyRate||0),amount=Math.round(paid/60*rate*100)/100
   await update('Ewidencja pomocników',rows[0].id,{Koniec:end.toISOString(),'Minuty brutto':gross,'Przerwa min':30,'Minuty płatne':paid,Kwota:amount,Status:'Zakończony'});return json({minutes:paid,grossMinutes:gross,breakMinutes:30})
 }
 

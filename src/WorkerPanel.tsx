@@ -6,7 +6,7 @@ import type {Bootstrap,HoursReport,MyShift} from './types'
 
 const hm=(m:number)=>`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`
 const num=(n:number)=>n.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})
-function elapsed(start?:string){if(!start)return'00:00';const m=Math.max(0,Math.floor((Date.now()-new Date(start).getTime())/60000));return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`}
+function elapsed(start?:string){if(!start)return'00:00';const m=Math.min(720,Math.max(0,Math.floor((Date.now()-new Date(start).getTime())/60000)));return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`}
 
 export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;reload:()=>Promise<void>;onMessage:(s:string)=>void}){
  const active=data.activeShift
@@ -15,12 +15,12 @@ export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;relo
  useEffect(()=>{if(!active)return;const id=setInterval(()=>tick(x=>x+1),30000);return()=>clearInterval(id)},[active])
  const siteName=(id?:string)=>data.sites.find(x=>x.id===id)?.name||'—',buildingName=(id?:string)=>data.buildings.find(x=>x.id===id)?.name||'—'
  async function start(){setBusy(true);try{await api.start({siteId,buildingId});await reload();setDescription('');onMessage('START zapisany. Czas liczy się od teraz.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
- async function stop(){if(!description.trim())return onMessage('Wpisz, co było robione.');setBusy(true);try{const r=await api.stop(description);await reload();setDescription('');setSiteId('');setBuildingId('');onMessage(`STOP zapisany: ${hm(r.minutes)}${r.breakMinutes?` (odjęto ${r.breakMinutes} min przerwy)`:''}. Możesz rozpocząć pracę na kolejnej budowie.`)}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ async function stop(){setBusy(true);try{const r=await api.stop(description);await reload();setDescription('');setSiteId('');setBuildingId('');onMessage(`STOP zapisany: ${hm(r.minutes)}${r.breakMinutes?` (odjęto ${r.breakMinutes} min przerwy)`:''}${r.capped?'. Zmiana trwała ponad 12 h — policzono maksymalnie 12 h.':''}${description.trim()?'':' Uzupełnij opis prac w Notatkach do dni pracy.'}`)}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  return <section className="content worker">
   <div className="hero">
    <div><span className={`status ${active?'working':''}`}>{active?'Praca trwa':'Praca nierozpoczęta'}</span>
     <h2>{active?`${siteName(active.siteId)} · ${buildingName(active.buildingId)}`:'Wybierz budowę i budynek'}</h2>
-    <p>{active?'Przed STOP wpisz, co było robione. Po STOP możesz od razu zacząć na innej budowie.':'Rozliczenie godzinowe. Przerwa 30 min odejmowana jest raz dziennie.'}</p></div>
+    <p>{active?(Date.now()-new Date(active.startedAt).getTime()>=720*60000?'Minęło 12 h — czas się zatrzymał. Kliknij STOP.':'Wpisz, co było robione, i kliknij STOP. Po STOP możesz od razu zacząć na innej budowie.'):'Rozliczenie godzinowe. Przerwa 30 min odejmowana jest raz dziennie. Maksymalnie 12 h na jedną zmianę.'}</p></div>
    <div className="clock">{active?elapsed(active.startedAt):elapsed(undefined)}<small>{active?'trwa (godz. : min.)':'godz. : min.'}</small></div>
    {!active&&<div className="helper-selects">
     <label>Budowa<select value={siteId} onChange={e=>{setSiteId(e.target.value);setBuildingId('')}}><option value="">Wybierz budowę…</option>{data.sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>

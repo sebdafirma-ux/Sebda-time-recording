@@ -6,6 +6,9 @@ import type {HoursReport,HoursRow} from '../../../src/types'
 export const WORKERS='Pracownicy godzinowi'
 export const WORKER_SHIFTS='Ewidencja godzinowa'
 export const DAILY_BREAK=30
+export const MAX_SHIFT_MIN=12*60
+/** Koniec zmiany nie później niż 12 h od startu. */
+export const capEnd=(startIso:string,end:Date)=>new Date(Math.min(end.getTime(),new Date(startIso).getTime()+MAX_SHIFT_MIN*60000))
 export const SITE_INVESTOR_RATE='Stawka godzinowa inwestor zł/h'
 
 export type WorkerSession={email:string;name:string;workerId:string;hourlyRate:number;investorRate:number}
@@ -19,18 +22,36 @@ const byEmail=(email:string)=>`LOWER({E-mail})='${esc(email.toLowerCase())}'`
 export function breakFor(grossMinutes:number,alreadyDeducted:number){return Math.max(0,Math.min(DAILY_BREAK-alreadyDeducted,grossMinutes))}
 
 export function settle(startIso:string,end:Date,alreadyDeducted:number,rate:number,investorRate:number){
- const gross=Math.max(1,Math.round((end.getTime()-new Date(startIso).getTime())/60000))
+ const gross=Math.min(MAX_SHIFT_MIN,Math.max(1,Math.round((capEnd(startIso,end).getTime()-new Date(startIso).getTime())/60000)))
  const pause=breakFor(gross,alreadyDeducted),paid=gross-pause
  return {gross,pause,paid,amount:round2(paid/60*rate),investorAmount:round2(paid/60*investorRate)}
 }
 
 export const timeWarsaw=(iso:unknown)=>iso?new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',hour:'2-digit',minute:'2-digit'}).format(new Date(String(iso))):''
 
-async function activeShift(email:string){return (await listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},{Status}='W toku')`))[0]}
+async function closeShift(row:RecordRow,email:string,description:string,fallbackRate:number){
+ const day=String(row.fields.Data||warsawDate()).slice(0,10)
+ const sameDay=await listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${day}',{Status}='Zakończony')`)
+ const used=sameDay.reduce((n,x)=>n+num(x.fields['Przerwa min']),0),start=String(row.fields.Start),end=capEnd(start,new Date())
+ const r=settle(start,end,used,num(row.fields['Stawka godzinowa'])||fallbackRate,num(row.fields['Stawka inwestora']))
+ await update(WORKER_SHIFTS,row.id,{Koniec:end.toISOString(),'Minuty brutto':r.gross,'Przerwa min':r.pause,'Minuty płatne':r.paid,Kwota:r.amount,'Kwota inwestor':r.investorAmount,'Opis prac':description,Status:'Zakończony'})
+ return r
+}
+/** Zmiana trwająca ponad 12 h zamyka się sama: czas zatrzymuje się na 12 h. */
+async function activeShift(email:string,fallbackRate=0){
+ const row=(await listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},{Status}='W toku')`))[0]
+ if(row&&Date.now()-new Date(String(row.fields.Start)).getTime()>=MAX_SHIFT_MIN*60000){
+  const old=String(row.fields['Opis prac']||'').trim()
+  await closeShift(row,email,(old?old+'\n':'')+'[Automatycznie zakończone po 12 h – nie kliknięto STOP]',fallbackRate)
+  return undefined
+ }
+ return row
+}
 async function todayRows(email:string){const today=warsawDate();return listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${today}')`)}
 
 export async function workerBootstrap(s:WorkerSession){
- const[sites,buildings,active,today]=await Promise.all([list('Budowy'),list('Budynki'),activeShift(s.email),todayRows(s.email)])
+ const active=await activeShift(s.email,s.hourlyRate)
+ const[sites,buildings,today]=await Promise.all([list('Budowy'),list('Budynki'),todayRows(s.email)])
  const open=sites.filter(siteOpen),ids=new Set(open.map(x=>x.id)),name=(rows:RecordRow[],id:string,key:string)=>String(rows.find(x=>x.id===id)?.fields[key]||'—')
  const finished=today.filter(x=>x.fields.Status==='Zakończony')
  return{
@@ -45,7 +66,7 @@ export async function workerBootstrap(s:WorkerSession){
 export async function workerStart(s:WorkerSession,b:Record<string,unknown>):Promise<[unknown,number]>{
  const siteId=String(b.siteId||''),buildingId=String(b.buildingId||'')
  if(!siteId||!buildingId)return[{error:'Wybierz budowę i budynek'},400]
- const running=await activeShift(s.email)
+ const running=await activeShift(s.email,s.hourlyRate)
  if(running)return[{error:'Najpierw zakończ pracę na obecnej budowie (STOP), potem rozpocznij na kolejnej.'},409]
  const[site,building]=await Promise.all([list('Budowy',`RECORD_ID()='${esc(siteId)}'`),list('Budynki',`RECORD_ID()='${esc(buildingId)}'`)])
  if(!site[0]||!siteOpen(site[0]))return[{error:'Ta budowa nie jest dostępna'},403]
@@ -56,16 +77,11 @@ export async function workerStart(s:WorkerSession,b:Record<string,unknown>):Prom
 }
 
 export async function workerStop(s:WorkerSession,b:Record<string,unknown>):Promise<[unknown,number]>{
- const description=String(b.description||'').trim()
- if(!description)return[{error:'Wpisz, co było robione'},400]
- const row=await activeShift(s.email)
- if(!row)return[{error:'Brak rozpoczętej pracy'},409]
- const day=String(row.fields.Data||warsawDate()).slice(0,10)
- const sameDay=await listFresh(WORKER_SHIFTS,`AND(${byEmail(s.email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${day}',{Status}='Zakończony')`)
- const used=sameDay.reduce((n,x)=>n+num(x.fields['Przerwa min']),0)
- const r=settle(String(row.fields.Start),new Date(),used,num(row.fields['Stawka godzinowa'])||s.hourlyRate,num(row.fields['Stawka inwestora']))
- await update(WORKER_SHIFTS,row.id,{Koniec:new Date().toISOString(),'Minuty brutto':r.gross,'Przerwa min':r.pause,'Minuty płatne':r.paid,Kwota:r.amount,'Kwota inwestor':r.investorAmount,'Opis prac':description,Status:'Zakończony'})
- return[{minutes:r.paid,grossMinutes:r.gross,breakMinutes:r.pause},200]
+ const description=String(b.description||'').trim()||'(brak opisu – uzupełnij w Notatkach do dni pracy)'
+ const row=(await listFresh(WORKER_SHIFTS,`AND(${byEmail(s.email)},{Status}='W toku')`))[0]
+ if(!row)return[{error:'Brak rozpoczętej pracy — zmiana mogła zostać zamknięta automatycznie po 12 h. Odśwież stronę.'},409]
+ const r=await closeShift(row,s.email,description,s.hourlyRate)
+ return[{minutes:r.paid,grossMinutes:r.gross,breakMinutes:r.pause,capped:r.gross>=MAX_SHIFT_MIN},200]
 }
 
 /** kind 'worker' = stawka i kwota pracownika; 'investor' = stawka i kwota dla inwestora. */
