@@ -18,9 +18,9 @@ export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;relo
  async function stop(){setBusy(true);try{const r=await api.stop(description);await reload();setDescription('');setSiteId('');setBuildingId('');onMessage(`STOP zapisany: ${hm(r.minutes)}${r.breakMinutes?` (odjęto ${r.breakMinutes} min przerwy)`:''}${r.capped?'. Zmiana trwała ponad 12 h — policzono maksymalnie 12 h.':''}${description.trim()?'':' Uzupełnij opis prac w Notatkach do dni pracy.'}`)}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  const perks=data.user.perks||[]
  return <section className="content worker">
+  {perks.includes('oi')&&<OiBadge/>}
   <ReminderBar active={Boolean(active)}/>
   {perks.includes('radio')&&<RadioWidget/>}
-  {perks.includes('oi')&&<OiBadge/>}
   <div className="hero">
    <div><span className={`status ${active?'working':''}`}>{active?'Praca trwa':'Praca nierozpoczęta'}</span>
     <h2>{active?`${siteName(active.siteId)} · ${buildingName(active.buildingId)}`:'Wybierz budowę i budynek'}</h2>
