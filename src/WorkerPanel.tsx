@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
-import {Download,Play,Square} from 'lucide-react'
+import {Download,Play,Radio,Square} from 'lucide-react'
 import {api} from './api'
 import {periodDates} from './report-periods'
 import type {Bootstrap,HoursReport,MyShift} from './types'
@@ -16,7 +16,11 @@ export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;relo
  const siteName=(id?:string)=>data.sites.find(x=>x.id===id)?.name||'—',buildingName=(id?:string)=>data.buildings.find(x=>x.id===id)?.name||'—'
  async function start(){setBusy(true);try{await api.start({siteId,buildingId});await reload();setDescription('');onMessage('START zapisany. Czas liczy się od teraz.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  async function stop(){setBusy(true);try{const r=await api.stop(description);await reload();setDescription('');setSiteId('');setBuildingId('');onMessage(`STOP zapisany: ${hm(r.minutes)}${r.breakMinutes?` (odjęto ${r.breakMinutes} min przerwy)`:''}${r.capped?'. Zmiana trwała ponad 12 h — policzono maksymalnie 12 h.':''}${description.trim()?'':' Uzupełnij opis prac w Notatkach do dni pracy.'}`)}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ const perks=data.user.perks||[]
  return <section className="content worker">
+  <ReminderBar active={Boolean(active)}/>
+  {perks.includes('radio')&&<RadioWidget/>}
+  {perks.includes('oi')&&<OiBadge/>}
   <div className="hero">
    <div><span className={`status ${active?'working':''}`}>{active?'Praca trwa':'Praca nierozpoczęta'}</span>
     <h2>{active?`${siteName(active.siteId)} · ${buildingName(active.buildingId)}`:'Wybierz budowę i budynek'}</h2>
@@ -33,7 +37,7 @@ export default function WorkerPanel({data,reload,onMessage}:{data:Bootstrap;relo
    <div className="reports-head"><div><p className="eyebrow">Dzisiaj</p><h3>Łącznie: {hm(data.todayMinutes)}</h3></div></div>
    {data.todayEntries?.length?<div className="admin-table-wrap"><table><thead><tr><th>Od</th><th>Do</th><th>Budowa / budynek</th><th>Czas</th><th>Co robione</th></tr></thead><tbody>{data.todayEntries.map((x,i)=><tr key={i}><td>{x.start}</td><td>{x.end}</td><td>{x.site} · {x.building}</td><td>{hm(x.minutes)}</td><td>{x.description}</td></tr>)}</tbody></table></div>:<p className="account-note">Brak zakończonych wpisów z dzisiaj.</p>}
   </div>
-  <NotesBox data={data} refresh={`${data.todayMinutes}-${active?.id||''}`} onMessage={onMessage}/>
+  <NotesBox data={data} refresh={`${data.todayMinutes}-${active?.id||''}`} onMessage={onMessage} onChanged={reload}/>
   <HoursReportBox kind="worker" onMessage={onMessage}/>
  </section>
 }
@@ -63,22 +67,36 @@ export function HoursReportBox({kind,onMessage,sites=[],workers=[],admin=false}:
  </div>
 }
 
-function NotesBox({data,refresh,onMessage}:{data:Bootstrap;refresh:string;onMessage:(s:string)=>void}){
- const [entries,setEntries]=useState<MyShift[]>([]),[open,setOpen]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(false)
+type Draft={id:string;date:string;start:string;end:string;siteId:string;buildingId:string;description:string;active:boolean}
+const todayW=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date())
+const minDayW=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date(Date.now()-31*86400000))
+function NotesBox({data,refresh,onMessage,onChanged}:{data:Bootstrap;refresh:string;onMessage:(s:string)=>void;onChanged:()=>Promise<void>}){
+ const [entries,setEntries]=useState<MyShift[]>([]),[draft,setDraft]=useState<Draft>(),[busy,setBusy]=useState(false)
  const [siteId,setSiteId]=useState(''),[buildingId,setBuildingId]=useState(''),[problem,setProblem]=useState('')
  const buildings=useMemo(()=>data.buildings.filter(x=>x.parentId===siteId),[data,siteId])
+ const draftBuildings=useMemo(()=>data.buildings.filter(x=>x.parentId===draft?.siteId),[data,draft?.siteId])
  const load=()=>api.myShifts().then(r=>setEntries(r.entries)).catch(e=>onMessage((e as Error).message))
  useEffect(()=>{load()},[refresh])
- async function addNote(id:string){setBusy(true);try{await api.addNote(id,text);setText('');setOpen('');await load();onMessage('Notatka zapisana.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ const set=(k:keyof Draft,v:string)=>setDraft(d=>d&&({...d,[k]:v,...(k==='siteId'?{buildingId:''}:{})}))
+ async function save(){if(!draft)return;if(!draft.siteId)return onMessage('Wybierz budowę.');if(!draft.start||(!draft.end&&!draft.active))return onMessage('Podaj godziny od i do.')
+  setBusy(true);try{await api.saveShift(draft.id,{date:draft.date,start:draft.start,end:draft.end,siteId:draft.siteId,buildingId:draft.buildingId,description:draft.description});setDraft(undefined);await load();await onChanged();onMessage(draft.id?'Wpis poprawiony.':'Dzień dopisany.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
  async function sendProblem(){if(!siteId||!problem.trim())return onMessage('Wybierz budowę i opisz problem.');setBusy(true);try{await api.reportProblem({siteId,buildingId,description:problem});setProblem('');setSiteId('');setBuildingId('');onMessage('Problem zgłoszony. Administrator zobaczy go w zakładce Problemy.')}catch(e){onMessage((e as Error).message)}finally{setBusy(false)}}
+ const editor=draft&&<div className="note-edit day-edit">
+   <div className="row"><label>Data<input type="date" min={minDayW()} max={todayW()} value={draft.date} onChange={e=>set('date',e.target.value)}/></label><label>Od<input type="time" value={draft.start} onChange={e=>set('start',e.target.value)}/></label><label>Do<input type="time" value={draft.end} onChange={e=>set('end',e.target.value)} placeholder={draft.active?'w toku':''}/></label></div>
+   <div className="row"><label>Budowa<select value={draft.siteId} onChange={e=>set('siteId',e.target.value)}><option value="">Wybierz budowę…</option>{data.sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Budynek<select value={draft.buildingId} onChange={e=>set('buildingId',e.target.value)}><option value="">—</option>{draftBuildings.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
+   <label>Co było robione<textarea rows={4} value={draft.description} onChange={e=>set('description',e.target.value)} placeholder="Co było robione, uwagi…"/></label>
+   {draft.active&&<small>Ta praca jeszcze trwa — zostaw „Do” puste, żeby dalej liczyła się po STOP, albo wpisz godzinę zakończenia.</small>}
+   <small>Maksymalnie 12 h na jedną zmianę. Przerwa 30 min odejmowana raz dziennie. Każda poprawka jest widoczna dla administratora.</small>
+   <div><button className="secondary keep" onClick={()=>setDraft(undefined)}>Anuluj</button><button className="primary" disabled={busy} onClick={save}>{busy?'Zapisywanie…':'Zapisz'}</button></div>
+  </div>
  return <>
   <div className="reports-box">
-   <div className="reports-head"><div><p className="eyebrow">Ostatnie 31 dni</p><h3>Notatki do dni pracy</h3></div></div>
-   <p className="account-note">Przy każdym wpisie możesz w każdej chwili poprawić albo uzupełnić, co było robione.</p>
+   <div className="reports-head"><div><p className="eyebrow">Ostatnie 31 dni</p><h3>Moje dni pracy</h3></div><button className="secondary keep" onClick={()=>setDraft({id:'',date:todayW(),start:'07:00',end:'',siteId:'',buildingId:'',description:'',active:false})}>+ Dopisz dzień</button></div>
+   <p className="account-note">Możesz poprawić godziny, budowę i opis każdego wpisu albo dopisać dzień, którego nie udało się zapisać.</p>
+   {draft&&!draft.id&&editor}
    {entries.length?<div className="notes-list">{entries.map(e=><div className="note-row" key={e.id}>
-    <div><strong>{e.date.slice(8,10)}.{e.date.slice(5,7)} · {e.start}–{e.active?'trwa':e.end}</strong><small>{e.site} · {e.building}</small>{e.description&&<p>{e.description}</p>}</div>
-    {open===e.id?<div className="note-edit"><textarea autoFocus value={text} onChange={ev=>setText(ev.target.value)} placeholder="Co było robione, uwagi…" rows={4}/><div><button className="secondary" onClick={()=>{setOpen('');setText('')}}>Anuluj</button><button className="primary" disabled={busy} onClick={()=>addNote(e.id)}>Zapisz</button></div></div>
-     :<button className="table-action" onClick={()=>{setOpen(e.id);setText(e.description)}}>{e.description?'Edytuj notatkę':'Dodaj notatkę'}</button>}
+    <div><strong>{e.date.slice(8,10)}.{e.date.slice(5,7)} · {e.start}–{e.active?'trwa':e.end}{e.minutes?` · ${hm(e.minutes)}`:''}</strong><small>{e.site} · {e.building}</small>{e.description&&<p>{e.description}</p>}</div>
+    {draft?.id===e.id?editor:<button className="table-action" onClick={()=>setDraft({id:e.id,date:e.date,start:e.start,end:e.active?'':e.end,siteId:e.siteId,buildingId:e.buildingId,description:e.description,active:e.active})}>Edytuj</button>}
    </div>)}</div>:<p className="account-note">Brak wpisów z ostatnich 31 dni.</p>}
   </div>
   <div className="reports-box">
@@ -91,4 +109,29 @@ function NotesBox({data,refresh,onMessage}:{data:Bootstrap;refresh:string;onMess
    <button className="primary" disabled={busy||!siteId||!problem.trim()} onClick={sendProblem}>Zgłoś problem</button>
   </div>
  </>
+}
+
+/** Przypomnienia START 7:00 i STOP 17:00: plik do kalendarza telefonu (działa bez internetu) + pasek w aplikacji. */
+function icsReminders(){
+ const ev=(uid:string,h:string,title:string)=>['BEGIN:VEVENT',`UID:${uid}@godzinysebda`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z`,`DTSTART;TZID=Europe/Warsaw:${todayW().replace(/-/g,'')}T${h}00`,`DURATION:PT5M`,'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',`SUMMARY:${title}`,'DESCRIPTION:https://godzinysebda.netlify.app','BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${title}`,'TRIGGER:PT0M','END:VALARM','END:VEVENT']
+ const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SEBDA//godziny//PL','CALSCALE:GREGORIAN',...ev('sebda-start','0700','SEBDA: kliknij START'),...ev('sebda-stop','1700','SEBDA: kliknij STOP i wpisz co było robione'),'END:VCALENDAR'].join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/calendar'}));a.download='SEBDA-przypomnienia.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+export function ReminderBar({active}:{active:boolean}){
+ const h=Number(new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',hour:'2-digit',hourCycle:'h23'}).format(new Date()))
+ const text=!active&&h>=7&&h<12?'Jest po 7:00 — pamiętaj kliknąć START.':active&&h>=17?'Jest po 17:00 — jeśli skończyłeś, kliknij STOP.':''
+ return <div className="reminder-bar">{text&&<b>{text}</b>}<button className="secondary keep" onClick={icsReminders}>Przypomnienia 7:00 i 17:00 do kalendarza telefonu</button></div>
+}
+
+/** Radio Nowy Świat — tylko dla wybranych kont. */
+export function RadioWidget(){
+ const [on,setOn]=useState(false),[err,setErr]=useState('')
+ const ref=useMemo(()=>typeof Audio==='undefined'?undefined:new Audio(),[])
+ useEffect(()=>()=>{ref?.pause()},[ref])
+ async function toggle(){if(!ref)return;if(on){ref.pause();ref.src='';setOn(false);return}
+  try{setErr('');ref.src='https://stream.rcs.revma.com/ypqt40u0x1zuv';await ref.play();setOn(true)}catch{setErr('Nie udało się włączyć radia — sprawdź internet.')}}
+ return <div className="radio-widget"><button className={`radio-btn ${on?'on':''}`} onClick={toggle} aria-label={on?'Wyłącz radio':'Włącz Radio Nowy Świat'}><Radio size={22}/>{on?'Wyłącz radio':'Radio Nowy Świat'}</button>{err&&<small>{err}</small>}</div>
+}
+export function OiBadge(){
+ return <svg className="oi-badge" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="#111" stroke="#d70015" strokeWidth="6"/><circle cx="60" cy="60" r="44" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="4 5"/><text x="60" y="76" textAnchor="middle" fontFamily="Impact, 'Arial Black', sans-serif" fontSize="46" fontWeight="900" fill="#fff" transform="rotate(-8 60 60)">Oi!</text><path d="M24 92 L96 92" stroke="#d70015" strokeWidth="5"/></svg>
 }

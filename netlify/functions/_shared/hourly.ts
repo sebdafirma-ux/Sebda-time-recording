@@ -116,7 +116,7 @@ export async function myShifts(s:WorkerSession,days=31){
  const nm=(t:RecordRow[],id:string,k:string)=>String(t.find(x=>x.id===id)?.fields[k]||'—')
  return{entries:rows.filter(r=>String(r.fields.Data||'')>=from).sort((a,b)=>String(b.fields.Start||'').localeCompare(String(a.fields.Start||''))).map(r=>({
   id:r.id,date:String(r.fields.Data||'').slice(0,10),site:nm(sites,links(r,'Budowa')[0],'Nazwa budowy'),building:nm(buildings,links(r,'Budynek')[0],'Nazwa / numer budynku'),
-  start:timeWarsaw(r.fields.Start),end:timeWarsaw(r.fields.Koniec),active:r.fields.Status==='W toku',description:String(r.fields['Opis prac']||'')}))}
+  start:timeWarsaw(r.fields.Start),end:timeWarsaw(r.fields.Koniec),active:r.fields.Status==='W toku',description:String(r.fields['Opis prac']||''),siteId:links(r,'Budowa')[0]||'',buildingId:links(r,'Budynek')[0]||'',minutes:num(r.fields['Minuty płatne'])}))}
 }
 
 export async function appendNote(s:WorkerSession,id:string,b:Record<string,unknown>):Promise<[unknown,number]>{
@@ -136,4 +136,49 @@ export async function reportProblem(s:WorkerSession,b:Record<string,unknown>):Pr
  const today=warsawDate()
  const r=await create('Problemy i dokumentacja',{Temat:`Zgłoszenie ${fmtDate(today)} — ${s.name}`,'Data zgłoszenia':today,Opis:`${text}\n\nZgłosił: ${s.name} (${s.email})`,'Powiązana budowa':[siteId],...(buildingId?{Budynek:[buildingId]}:{})})
  return[{id:r.id},201]
+}
+
+/** Godzina „HH:MM” danego dnia w czasie polskim → ISO (UTC). */
+export function warsawIso(date:string,time:string){
+ const [y,m,d]=date.split('-').map(Number),[hh,mm]=time.split(':').map(Number),guess=Date.UTC(y,m-1,d,hh,mm)
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Warsaw',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(guess)).map(p=>[p.type,p.value]))
+ const asWarsaw=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute)
+ return new Date(guess-(asWarsaw-guess)).toISOString()
+}
+const daysAgoW=(n:number)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date(Date.now()-n*86400000))
+const stampW=()=>new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date())
+
+/** Pracownik poprawia własny wpis (id) albo dopisuje brakujący dzień (id pusty). Kwoty liczone od nowa, zmiana zapisana w „Zmiany”. */
+export async function saveOwnShift(s:WorkerSession,id:string,b:Record<string,unknown>):Promise<[unknown,number]>{
+ const date=String(b.date||''),startT=String(b.start||''),endT=String(b.end||''),siteId=String(b.siteId||''),buildingId=String(b.buildingId||''),description=String(b.description??'').trim()
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>warsawDate()||date<daysAgoW(31))return[{error:'Data musi być z ostatnich 31 dni'},400]
+ if(!/^\d{2}:\d{2}$/.test(startT)||(endT&&!/^\d{2}:\d{2}$/.test(endT)))return[{error:'Podaj godziny w formacie GG:MM'},400]
+ if(!siteId)return[{error:'Wybierz budowę'},400]
+ const site=(await list('Budowy',`RECORD_ID()='${esc(siteId)}'`))[0];if(!site)return[{error:'Nieprawidłowa budowa'},403]
+ if(buildingId){const bd=(await list('Budynki',`RECORD_ID()='${esc(buildingId)}'`))[0];if(!bd||!links(bd,'Powiązana budowa').includes(siteId))return[{error:'Budynek nie należy do wybranej budowy'},403]}
+ const start=warsawIso(date,startT)
+ let row:RecordRow|undefined
+ if(id){row=(await listFresh(WORKER_SHIFTS,`RECORD_ID()='${esc(id)}'`))[0];if(!row||String(row.fields['E-mail']||'').toLowerCase()!==s.email.toLowerCase())return[{error:'To nie jest Twój wpis'},403]}
+ if(!endT&&!(row&&row.fields.Status==='W toku'))return[{error:'Podaj godzinę zakończenia'},400]
+ const fields:Record<string,unknown>={Data:date,Start:start,Budowa:[siteId],Budynek:buildingId?[buildingId]:[]}
+ if(description||row?.fields.Status!=='W toku')fields['Opis prac']=description||'(brak opisu)'
+ const rate=num(row?.fields['Stawka godzinowa'])||s.hourlyRate,invRate=num(row?.fields['Stawka inwestora'])||s.investorRate||num(site.fields[SITE_INVESTOR_RATE])
+ let note=''
+ if(endT){
+  let end=new Date(warsawIso(date,endT));if(end.getTime()<=new Date(start).getTime())end=new Date(end.getTime()+86400000)
+  if(end.getTime()>Date.now()+5*60000)return[{error:'Godzina zakończenia nie może być w przyszłości'},400]
+  const sameDay=await listFresh(WORKER_SHIFTS,`AND(${byEmail(s.email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${date}',{Status}='Zakończony')`)
+  const used=sameDay.filter(x=>x.id!==id).reduce((n,x)=>n+num(x.fields['Przerwa min']),0)
+  const r=settle(start,end,used,rate,invRate)
+  Object.assign(fields,{Koniec:capEnd(start,end).toISOString(),'Minuty brutto':r.gross,'Przerwa min':r.pause,'Minuty płatne':r.paid,'Stawka godzinowa':rate,Kwota:r.amount,'Stawka inwestora':invRate,'Kwota inwestor':r.investorAmount,Status:'Zakończony'})
+  note=`${date} ${startT}–${endT}`
+ }else note=`${date} start ${startT} (w toku)`
+ if(row){
+  const was=`${String(row.fields.Data||'').slice(0,10)} ${timeWarsaw(row.fields.Start)}–${row.fields.Koniec?timeWarsaw(row.fields.Koniec):'w toku'}`
+  fields.Zmiany=(String(row.fields.Zmiany||'')+(row.fields.Zmiany?'\n':'')+`[${stampW()}] ${s.name} poprawił: ${was} → ${note}`)
+  await update(WORKER_SHIFTS,row.id,fields)
+  return[{id:row.id},200]
+ }
+ const created=await create(WORKER_SHIFTS,{...fields,Dzień:`${date} — ${s.name} — ${site.fields['Nazwa budowy']||''}`,Pracownik:[s.workerId],'E-mail':s.email,Zmiany:`[${stampW()}] ${s.name} dopisał ręcznie: ${note}`})
+ return[{id:created.id},201]
 }

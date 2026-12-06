@@ -8,3 +8,7 @@
 @media(max-width:760px){.note-row{display:grid}}
 .cell-input{padding:6px 8px;border-radius:8px;font-size:13px}.inv-editor{margin-top:18px;display:grid;gap:10px}.inv-editor h4{margin:10px 0 0}.iconbtn.small{width:28px;height:28px}
 .file-pick{display:inline-block!important;cursor:pointer;white-space:nowrap}
+.reminder-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}.reminder-bar b{color:#b25000}
+.radio-widget{margin-bottom:14px}.radio-btn{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:999px;padding:12px 20px;font-weight:800;background:#111;color:#fff;cursor:pointer}.radio-btn.on{background:#d70015}.radio-widget small{display:block;color:#d70015;margin-top:6px}
+.oi-badge{position:fixed;right:14px;bottom:14px;width:74px;height:74px;z-index:5;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.day-edit{width:100%;margin-top:10px}.day-edit .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.day-edit small{color:#6e6e73}
