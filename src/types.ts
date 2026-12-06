@@ -1,6 +1,6 @@
 export type Role='admin'|'foreman'|'helper'|'worker'
 export type Option={id:string;name:string;parentId?:string}
-export type Bootstrap={user:{name:string;role:Role;crewId?:string};sites:Option[];buildings:Option[];crews:Option[];crewSites:Record<string,string[]>;activeShift?:{id:string;startedAt:string;crewId?:string;siteId?:string;buildingId?:string};todayMinutes:number;todayEntries?:TodayEntry[];contact:{company:string;owner:string;email:string;phone:string}}
+export type Bootstrap={user:{name:string;role:Role;crewId?:string;perks?:string[]};sites:Option[];buildings:Option[];crews:Option[];crewSites:Record<string,string[]>;activeShift?:{id:string;startedAt:string;crewId?:string;siteId?:string;buildingId?:string};todayMinutes:number;todayEntries?:TodayEntry[];contact:{company:string;owner:string;email:string;phone:string}}
 export type Report={siteId:string;buildingId:string;crewId:string;squareMeters:number;zone:string;people:number;notes:string;problem?:string}
 export type AdminResource='crews'|'helpers'|'sites'|'buildings'|'reports'|'photos'|'monthly'|'problems'|'shifts'|'helperShifts'|'invoices'|'costs'|'workers'|'workerShifts'|'purchases'
 export type AdminRow={id:string;[key:string]:unknown}
@@ -25,5 +25,5 @@ export type HoursRow={date:string;worker:string;site:string;building:string;star
 export type HoursReport={kind:'worker'|'investor';from:string;to:string;title:string;site:string;investor:string;rows:HoursRow[];totals:{hours:number;amount:number}}
 export type MeterRow={date:string;crew:string;site:string;building:string;zone:string;notes:string;meters:number;rate:number;amount:number}
 export type InvestorReport={from:string;to:string;scope:'all'|'meters'|'hours';site:string;investor:string;crew:string;worker:string;meters:{rows:MeterRow[];totals:{meters:number;amount:number}};hours:{rows:HoursRow[];totals:{hours:number;amount:number}};purchases:{rows:PurchaseRow[];totals:{amount:number}};total:number}
-export type MyShift={id:string;date:string;site:string;building:string;start:string;end:string;active:boolean;description:string}
+export type MyShift={id:string;date:string;site:string;building:string;start:string;end:string;active:boolean;description:string;siteId:string;buildingId:string;minutes:number}
 export type PurchaseRow={id:string;date:string;site:string;building:string;description:string;amount:number;who:string;hasPhoto:boolean}
