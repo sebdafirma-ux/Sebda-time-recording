@@ -117,10 +117,21 @@ function icsReminders(){
  const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SEBDA//godziny//PL','CALSCALE:GREGORIAN',...ev('sebda-start','0700','SEBDA: kliknij START'),...ev('sebda-stop','1700','SEBDA: kliknij STOP i wpisz co było robione'),'END:VCALENDAR'].join('\r\n')
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/calendar'}));a.download='SEBDA-przypomnienia.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
+/** Kalendarz Google (Android/iPhone/komputer): gotowe wydarzenie powtarzane pn–pt, do zapisania jednym kliknięciem. */
+function gcalLink(time:string,title:string){
+ const d=todayW().replace(/-/g,''),end=String(Number(time.slice(0,2))).padStart(2,'0')+time.slice(2,4)
+ const p=new URLSearchParams({action:'TEMPLATE',text:title,details:'https://godzinysebda.netlify.app',dates:`${d}T${time}00/${d}T${end.slice(0,2)}${String(Number(end.slice(2))+5).padStart(2,'0')}00`,ctz:'Europe/Warsaw',recur:'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'})
+ return `https://calendar.google.com/calendar/render?${p}`
+}
 export function ReminderBar({active}:{active:boolean}){
  const h=Number(new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',hour:'2-digit',hourCycle:'h23'}).format(new Date()))
  const text=!active&&h>=7&&h<12?'Jest po 7:00 — pamiętaj kliknąć START.':active&&h>=17?'Jest po 17:00 — jeśli skończyłeś, kliknij STOP.':''
- return <div className="reminder-bar">{text&&<b>{text}</b>}<button className="secondary keep" onClick={icsReminders}>Przypomnienia 7:00 i 17:00 do kalendarza telefonu</button></div>
+ const android=/android/i.test(navigator.userAgent)
+ return <div className="reminder-bar">{text&&<b>{text}</b>}<div className="reminder-links"><span>Przypomnienia pn–pt:</span>
+  <a className="table-action" href={gcalLink('0700','SEBDA: kliknij START')} target="_blank" rel="noreferrer">7:00 START</a>
+  <a className="table-action" href={gcalLink('1700','SEBDA: kliknij STOP i wpisz co było robione')} target="_blank" rel="noreferrer">17:00 STOP</a>
+  {!android&&<button className="table-action" onClick={icsReminders}>Plik do kalendarza (iPhone)</button>}</div>
+  <small className="reminder-hint">Otworzy się Kalendarz Google z gotowym przypomnieniem — kliknij „Zapisz”. Najpewniej działa też zwykły budzik w telefonie na 7:00 i 17:00.</small></div>
 }
 
 /** Radio Nowy Świat — tylko dla wybranych kont. */
