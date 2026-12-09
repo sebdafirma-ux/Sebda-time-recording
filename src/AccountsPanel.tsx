@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {Plus,Save,Users,X} from 'lucide-react'
 import {api} from './api'
 import type {AdminRow,Option} from './types'
+import {loginLabel} from './login'
 
 type Kind='m2'|'hours'|''
 type Draft={kind:Kind;id:string;[k:string]:unknown}
@@ -21,14 +22,14 @@ export default function AccountsPanel({crews,workers,sites,onSaved,onMessage}:{c
   <div className="reports-head"><div><p className="eyebrow">Loginy i stawki</p><h3><Users/>Konta pracowników</h3></div><button className="primary" onClick={()=>setDraft({kind:'',id:''})}><Plus size={17}/>Dodaj konto</button></div>
   <p className="account-note">„Ile on” widzi tylko ten pracownik / brygada. „Ile ja” (stawka dla inwestora) widzisz tylko Ty i trafia do raportów dla inwestora.</p>
   <div className="admin-table-wrap"><table><thead><tr><th>Nazwa</th><th>Rozliczenie</th><th>Login</th><th>Ile on</th><th>Ile ja</th><th>Konto</th><th></th></tr></thead><tbody>
-   {rows.map(r=><tr key={r.id}><td>{String(r.name||'—')}</td><td>{r.kind==='m2'?'za m²':'za godzinę'}</td><td>{String(r.email||'—')}</td><td>{money(r.him)}/{r.unit}</td><td>{money(r.me)}/{r.unit}</td><td>{r.blocked?'Zablokowane':r.accountExists?'Aktywne':'Brak konta'}</td><td><button className="table-action" onClick={()=>setDraft({...r,kind:r.kind,id:r.id})}>Edytuj</button></td></tr>)}
+   {rows.map(r=><tr key={r.id}><td>{String(r.name||'—')}</td><td>{r.kind==='m2'?'za m²':'za godzinę'}</td><td>{loginLabel(r.email)||'—'}</td><td>{money(r.him)}/{r.unit}</td><td>{money(r.me)}/{r.unit}</td><td>{r.blocked?'Zablokowane':r.accountExists?'Aktywne':'Brak konta'}</td><td><button className="table-action" onClick={()=>setDraft({...r,email:loginLabel(r.email),kind:r.kind,id:r.id})}>Edytuj</button></td></tr>)}
   </tbody></table></div>
   {draft&&<div className="editor"><div className="editor-head"><div><p className="eyebrow">{draft.id?'Edycja konta':'Nowe konto'}</p><h3>{!draft.kind?'Wybierz rozliczenie':m2?'Brygada / osoba za m²':'Pracownik za godzinę'}</h3></div><button className="iconbtn" onClick={()=>setDraft(undefined)}><X/></button></div>
    <div className="editor-grid">
     <label className="kind-pick">Rozliczenie<select disabled={Boolean(draft.id)} value={draft.kind} onChange={e=>setDraft({kind:e.target.value as Kind,id:'',name:draft.name,email:draft.email,password:draft.password,phone:draft.phone})}><option value="">Wybierz rozliczenie…</option><option value="m2">Za m² (brygada lub osoba)</option><option value="hours">Za godzinę</option></select>{draft.id&&<small>Typu rozliczenia istniejącego konta nie zmienisz — załóż nowe konto.</small>}</label>
     {draft.kind&&<>{input('name',m2?'Nazwa brygady / osoby':'Imię i nazwisko')}
     {m2&&input('foreman','Brygadzista / osoba odpowiedzialna')}
-    {input('email','Login (adres e-mail)','email')}
+    {input('email','Login (e-mail lub nr telefonu)','text','Nr telefonu: 9 cyfr, np. 880425643.')}
     {input('password',draft.id?'Nowe hasło (puste = bez zmian)':'Hasło początkowe (min. 10 znaków)','password')}
     {input(m2?'rate':'hourlyRate',`Ile on — ${unit}`,'number','Widzi to pracownik / brygada.')}
     {input('investorRate',`Ile ja (dla inwestora) — ${unit}`,'number',`Niewidoczne dla pracownika. Puste = stawka z budowy.`)}
@@ -36,6 +37,8 @@ export default function AccountsPanel({crews,workers,sites,onSaved,onMessage}:{c
     {m2&&input('people','Liczba osób','number')}
     {m2?input('status','Status'):<label>Status<select value={String(draft.status||'Aktywny')} onChange={e=>set('status',e.target.value)}><option>Aktywny</option><option>Nieaktywny</option></select></label>}
     {m2&&<label>Przypisane budowy<select multiple value={Array.isArray(draft.siteIds)?draft.siteIds as string[]:[]} onChange={e=>set('siteIds',Array.from(e.target.selectedOptions,x=>x.value))}>{sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select><small>Możesz zaznaczyć kilka pozycji.</small></label>}
+    {!m2&&<label className="check"><input type="checkbox" checked={Boolean(draft.dailyBreak)} onChange={e=>set('dailyBreak',e.target.checked)}/>Odejmuj 30 min przerwy raz dziennie</label>}
+    {!m2&&<label className="check"><input type="checkbox" checked={Boolean(draft.editLocked)} onChange={e=>set('editLocked',e.target.checked)}/>Blokada edycji godzin — pracownik ma tylko START/STOP, budowę, raporty i zgłoszenia; poprawki robi admin</label>}
     {draft.id&&<label className="check"><input type="checkbox" checked={Boolean(draft.blocked)} onChange={e=>set('blocked',e.target.checked)}/>Konto zablokowane</label>}
     <label>Uwagi<textarea value={String(draft.notes||'')} onChange={e=>set('notes',e.target.value)}/></label></>}
    </div>

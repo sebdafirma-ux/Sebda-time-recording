@@ -5,13 +5,17 @@ import type {HoursReport,HoursRow} from '../../../src/types'
 // Pracownicy rozliczani za godziny (bez brygady).
 export const WORKERS='Pracownicy godzinowi'
 export const WORKER_SHIFTS='Ewidencja godzinowa'
-export const DAILY_BREAK=0 // bez przerwy: liczy się pełny czas START–STOP
+export const DAILY_BREAK=30 // minut, odejmowane raz dziennie tylko kontom z zaznaczonym polem BREAK_FIELD
+export const BREAK_FIELD='Przerwa 30 min dziennie'
 export const MAX_SHIFT_MIN=12*60
 /** Koniec zmiany nie później niż 12 h od startu. */
 export const capEnd=(startIso:string,end:Date)=>new Date(Math.min(end.getTime(),new Date(startIso).getTime()+MAX_SHIFT_MIN*60000))
 export const SITE_INVESTOR_RATE='Stawka godzinowa inwestor zł/h'
+/** Zaznaczone = pracownik ma tylko START/STOP, raporty i zgłoszenia; godziny i wpisy poprawia wyłącznie administrator. */
+export const EDIT_LOCK='Blokada edycji godzin'
+export {loginEmail} from '../../../src/login'
 
-export type WorkerSession={email:string;name:string;workerId:string;hourlyRate:number;investorRate:number}
+export type WorkerSession={email:string;name:string;workerId:string;hourlyRate:number;investorRate:number;dailyBreak?:number}
 const links=(r:RecordRow,key:string)=>Array.isArray(r.fields[key])?r.fields[key] as string[]:[]
 const num=(v:unknown)=>Number.isFinite(Number(v))?Number(v):0
 const round2=(n:number)=>Math.round(n*100)/100
@@ -19,30 +23,30 @@ const siteOpen=(r:RecordRow)=>['','Planowana','W trakcie'].includes(String(r.fie
 const byEmail=(email:string)=>`LOWER({E-mail})='${esc(email.toLowerCase())}'`
 
 /** Przerwa 30 min odejmowana raz dziennie: od zmiany zabiera tyle, ile jeszcze nie odjęto tego dnia. */
-export function breakFor(grossMinutes:number,alreadyDeducted:number){return Math.max(0,Math.min(DAILY_BREAK-alreadyDeducted,grossMinutes))}
+export function breakFor(grossMinutes:number,alreadyDeducted:number,dailyBreak=0){return Math.max(0,Math.min(dailyBreak-alreadyDeducted,grossMinutes))}
 
-export function settle(startIso:string,end:Date,alreadyDeducted:number,rate:number,investorRate:number){
+export function settle(startIso:string,end:Date,alreadyDeducted:number,rate:number,investorRate:number,dailyBreak=0){
  const gross=Math.min(MAX_SHIFT_MIN,Math.max(1,Math.round((capEnd(startIso,end).getTime()-new Date(startIso).getTime())/60000)))
- const pause=breakFor(gross,alreadyDeducted),paid=gross-pause
+ const pause=breakFor(gross,alreadyDeducted,dailyBreak),paid=gross-pause
  return {gross,pause,paid,amount:round2(paid/60*rate),investorAmount:round2(paid/60*investorRate)}
 }
 
 export const timeWarsaw=(iso:unknown)=>iso?new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',hour:'2-digit',minute:'2-digit'}).format(new Date(String(iso))):''
 
-async function closeShift(row:RecordRow,email:string,description:string,fallbackRate:number){
+async function closeShift(row:RecordRow,email:string,description:string,fallbackRate:number,dailyBreak=0){
  const day=String(row.fields.Data||warsawDate()).slice(0,10)
  const sameDay=await listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${day}',{Status}='Zakończony')`)
  const used=sameDay.reduce((n,x)=>n+num(x.fields['Przerwa min']),0),start=String(row.fields.Start),end=capEnd(start,new Date())
- const r=settle(start,end,used,num(row.fields['Stawka godzinowa'])||fallbackRate,num(row.fields['Stawka inwestora']))
+ const r=settle(start,end,used,num(row.fields['Stawka godzinowa'])||fallbackRate,num(row.fields['Stawka inwestora']),dailyBreak)
  await update(WORKER_SHIFTS,row.id,{Koniec:end.toISOString(),'Minuty brutto':r.gross,'Przerwa min':r.pause,'Minuty płatne':r.paid,Kwota:r.amount,'Kwota inwestor':r.investorAmount,'Opis prac':description,Status:'Zakończony'})
  return r
 }
 /** Zmiana trwająca ponad 12 h zamyka się sama: czas zatrzymuje się na 12 h. */
-async function activeShift(email:string,fallbackRate=0){
+async function activeShift(email:string,fallbackRate=0,dailyBreak=0){
  const row=(await listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},{Status}='W toku')`))[0]
  if(row&&Date.now()-new Date(String(row.fields.Start)).getTime()>=MAX_SHIFT_MIN*60000){
   const old=String(row.fields['Opis prac']||'').trim()
-  await closeShift(row,email,(old?old+'\n':'')+'[Automatycznie zakończone po 12 h – nie kliknięto STOP]',fallbackRate)
+  await closeShift(row,email,(old?old+'\n':'')+'[Automatycznie zakończone po 12 h – nie kliknięto STOP]',fallbackRate,dailyBreak)
   return undefined
  }
  return row
@@ -50,7 +54,7 @@ async function activeShift(email:string,fallbackRate=0){
 async function todayRows(email:string){const today=warsawDate();return listFresh(WORKER_SHIFTS,`AND(${byEmail(email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${today}')`)}
 
 export async function workerBootstrap(s:WorkerSession){
- const active=await activeShift(s.email,s.hourlyRate)
+ const active=await activeShift(s.email,s.hourlyRate,s.dailyBreak)
  const[sites,buildings,today]=await Promise.all([list('Budowy'),list('Budynki'),todayRows(s.email)])
  const open=sites.filter(siteOpen),ids=new Set(open.map(x=>x.id)),name=(rows:RecordRow[],id:string,key:string)=>String(rows.find(x=>x.id===id)?.fields[key]||'—')
  const finished=today.filter(x=>x.fields.Status==='Zakończony')
@@ -66,7 +70,7 @@ export async function workerBootstrap(s:WorkerSession){
 export async function workerStart(s:WorkerSession,b:Record<string,unknown>):Promise<[unknown,number]>{
  const siteId=String(b.siteId||''),buildingId=String(b.buildingId||'')
  if(!siteId||!buildingId)return[{error:'Wybierz budowę i budynek'},400]
- const running=await activeShift(s.email,s.hourlyRate)
+ const running=await activeShift(s.email,s.hourlyRate,s.dailyBreak)
  if(running)return[{error:'Najpierw zakończ pracę na obecnej budowie (STOP), potem rozpocznij na kolejnej.'},409]
  const[site,building]=await Promise.all([list('Budowy',`RECORD_ID()='${esc(siteId)}'`),list('Budynki',`RECORD_ID()='${esc(buildingId)}'`)])
  if(!site[0]||!siteOpen(site[0]))return[{error:'Ta budowa nie jest dostępna'},403]
@@ -80,7 +84,7 @@ export async function workerStop(s:WorkerSession,b:Record<string,unknown>):Promi
  const description=String(b.description||'').trim()||'(brak opisu – uzupełnij w Notatkach do dni pracy)'
  const row=(await listFresh(WORKER_SHIFTS,`AND(${byEmail(s.email)},{Status}='W toku')`))[0]
  if(!row)return[{error:'Brak rozpoczętej pracy — zmiana mogła zostać zamknięta automatycznie po 12 h. Odśwież stronę.'},409]
- const r=await closeShift(row,s.email,description,s.hourlyRate)
+ const r=await closeShift(row,s.email,description,s.hourlyRate,s.dailyBreak)
  return[{minutes:r.paid,grossMinutes:r.gross,breakMinutes:r.pause,capped:r.gross>=MAX_SHIFT_MIN},200]
 }
 
@@ -169,7 +173,7 @@ export async function saveOwnShift(s:WorkerSession,id:string,b:Record<string,unk
   if(end.getTime()>Date.now()+5*60000)return[{error:'Godzina zakończenia nie może być w przyszłości'},400]
   const sameDay=await listFresh(WORKER_SHIFTS,`AND(${byEmail(s.email)},DATETIME_FORMAT({Data},'YYYY-MM-DD')='${date}',{Status}='Zakończony')`)
   const used=sameDay.filter(x=>x.id!==id).reduce((n,x)=>n+num(x.fields['Przerwa min']),0)
-  const r=settle(start,end,used,rate,invRate)
+  const r=settle(start,end,used,rate,invRate,s.dailyBreak)
   Object.assign(fields,{Koniec:capEnd(start,end).toISOString(),'Minuty brutto':r.gross,'Przerwa min':r.pause,'Minuty płatne':r.paid,'Stawka godzinowa':rate,Kwota:r.amount,'Stawka inwestora':invRate,'Kwota inwestor':r.investorAmount,Status:'Zakończony'})
   note=`${date} ${startT}–${endT}`
  }else note=`${date} start ${startT} (w toku)`

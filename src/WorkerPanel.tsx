@@ -71,6 +71,7 @@ type Draft={id:string;date:string;start:string;end:string;siteId:string;building
 const todayW=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date())
 const minDayW=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date(Date.now()-31*86400000))
 function NotesBox({data,refresh,onMessage,onChanged}:{data:Bootstrap;refresh:string;onMessage:(s:string)=>void;onChanged:()=>Promise<void>}){
+ const canEdit=data.user.canEditShifts!==false
  const [entries,setEntries]=useState<MyShift[]>([]),[draft,setDraft]=useState<Draft>(),[busy,setBusy]=useState(false)
  const [siteId,setSiteId]=useState(''),[buildingId,setBuildingId]=useState(''),[problem,setProblem]=useState('')
  const buildings=useMemo(()=>data.buildings.filter(x=>x.parentId===siteId),[data,siteId])
@@ -91,12 +92,12 @@ function NotesBox({data,refresh,onMessage,onChanged}:{data:Bootstrap;refresh:str
   </div>
  return <>
   <div className="reports-box">
-   <div className="reports-head"><div><p className="eyebrow">Ostatnie 31 dni</p><h3>Moje dni pracy</h3></div><button className="secondary keep" onClick={()=>setDraft({id:'',date:todayW(),start:'07:00',end:'',siteId:'',buildingId:'',description:'',active:false})}>+ Dopisz dzień</button></div>
-   <p className="account-note">Możesz poprawić godziny, budowę i opis każdego wpisu albo dopisać dzień, którego nie udało się zapisać.</p>
+   <div className="reports-head"><div><p className="eyebrow">Ostatnie 31 dni</p><h3>Moje dni pracy</h3></div>{canEdit&&<button className="secondary keep" onClick={()=>setDraft({id:'',date:todayW(),start:'07:00',end:'',siteId:'',buildingId:'',description:'',active:false})}>+ Dopisz dzień</button>}</div>
+   <p className="account-note">{canEdit?'Możesz poprawić godziny, budowę i opis każdego wpisu albo dopisać dzień, którego nie udało się zapisać.':'Godzin i wpisów nie możesz zmieniać. Jeśli coś się nie zgadza, zgłoś to administratorowi.'}</p>
    {draft&&!draft.id&&editor}
    {entries.length?<div className="notes-list">{entries.map(e=><div className="note-row" key={e.id}>
     <div><strong>{e.date.slice(8,10)}.{e.date.slice(5,7)} · {e.start}–{e.active?'trwa':e.end}{e.minutes?` · ${hm(e.minutes)}`:''}</strong><small>{e.site} · {e.building}</small>{e.description&&<p>{e.description}</p>}</div>
-    {draft?.id===e.id?editor:<button className="table-action" onClick={()=>setDraft({id:e.id,date:e.date,start:e.start,end:e.active?'':e.end,siteId:e.siteId,buildingId:e.buildingId,description:e.description,active:e.active})}>Edytuj</button>}
+    {!canEdit?null:draft?.id===e.id?editor:<button className="table-action" onClick={()=>setDraft({id:e.id,date:e.date,start:e.start,end:e.active?'':e.end,siteId:e.siteId,buildingId:e.buildingId,description:e.description,active:e.active})}>Edytuj</button>}
    </div>)}</div>:<p className="account-note">Brak wpisów z ostatnich 31 dni.</p>}
   </div>
   <div className="reports-box">
