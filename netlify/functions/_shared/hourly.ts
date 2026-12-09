@@ -10,6 +10,9 @@ export const MAX_SHIFT_MIN=12*60
 /** Koniec zmiany nie później niż 12 h od startu. */
 export const capEnd=(startIso:string,end:Date)=>new Date(Math.min(end.getTime(),new Date(startIso).getTime()+MAX_SHIFT_MIN*60000))
 export const SITE_INVESTOR_RATE='Stawka godzinowa inwestor zł/h'
+/** Zaznaczone = pracownik ma tylko START/STOP, raporty i zgłoszenia; godziny i wpisy poprawia wyłącznie administrator. */
+export const EDIT_LOCK='Blokada edycji godzin'
+export {loginEmail} from '../../../src/login'
 
 export type WorkerSession={email:string;name:string;workerId:string;hourlyRate:number;investorRate:number}
 const links=(r:RecordRow,key:string)=>Array.isArray(r.fields[key])?r.fields[key] as string[]:[]

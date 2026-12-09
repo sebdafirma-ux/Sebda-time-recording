@@ -1,6 +1,6 @@
 export type Role='admin'|'foreman'|'helper'|'worker'
 export type Option={id:string;name:string;parentId?:string}
-export type Bootstrap={user:{name:string;role:Role;crewId?:string;perks?:string[]};sites:Option[];buildings:Option[];crews:Option[];crewSites:Record<string,string[]>;activeShift?:{id:string;startedAt:string;crewId?:string;siteId?:string;buildingId?:string};todayMinutes:number;todayEntries?:TodayEntry[];contact:{company:string;owner:string;email:string;phone:string}}
+export type Bootstrap={user:{name:string;role:Role;crewId?:string;perks?:string[];canEditShifts?:boolean};sites:Option[];buildings:Option[];crews:Option[];crewSites:Record<string,string[]>;activeShift?:{id:string;startedAt:string;crewId?:string;siteId?:string;buildingId?:string};todayMinutes:number;todayEntries?:TodayEntry[];contact:{company:string;owner:string;email:string;phone:string}}
 export type Report={siteId:string;buildingId:string;crewId:string;squareMeters:number;zone:string;people:number;notes:string;problem?:string}
 export type AdminResource='crews'|'helpers'|'sites'|'buildings'|'reports'|'photos'|'monthly'|'problems'|'shifts'|'helperShifts'|'invoices'|'costs'|'workers'|'workerShifts'|'purchases'
 export type AdminRow={id:string;[key:string]:unknown}
