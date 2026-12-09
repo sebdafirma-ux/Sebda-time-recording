@@ -2,12 +2,12 @@ import {exportReport,validReportDates,warsawDate} from './_shared/report-export'
 import type{Config,Context}from'@netlify/functions'
 import{admin as identityAdmin,getUser,verifyRequestOrigin}from'@netlify/identity'
 import{create,esc,list,update,type RecordRow}from'./_shared/airtable'
-import{WORKERS,EDIT_LOCK,loginEmail,capEnd,saveOwnShift,appendNote,hoursReport,myShifts,reportProblem,workerBootstrap,workerStart,workerStop}from'./_shared/hourly'
+import{WORKERS,EDIT_LOCK,BREAK_FIELD,DAILY_BREAK,loginEmail,capEnd,saveOwnShift,appendNote,hoursReport,myShifts,reportProblem,workerBootstrap,workerStart,workerStop}from'./_shared/hourly'
 import{investorReport}from'./_shared/investor'
 import{addPurchase,addPurchasePhoto,myPurchases,purchasePhoto}from'./_shared/purchases'
 
 type Role='admin'|'foreman'|'helper'|'worker'
-type Session={id:string;email:string;name:string;role:Role;editLocked?:boolean;crewId?:string;helperId?:string;helperCrewIds?:string[];hourlyRate?:number;workerId?:string;investorRate?:number}
+type Session={id:string;email:string;name:string;role:Role;editLocked?:boolean;dailyBreak?:number;crewId?:string;helperId?:string;helperCrewIds?:string[];hourlyRate?:number;workerId?:string;investorRate?:number}
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}})
 const links=(r:RecordRow,key:string)=>Array.isArray(r.fields[key])?r.fields[key]as string[]:[]
 const name=(r:RecordRow,key:string)=>String(r.fields[key]||'Bez nazwy')
@@ -26,7 +26,7 @@ async function session():Promise<Session|null>{
   const helper=helpers.find(x=>String(x.fields['E-mail logowania']||'').toLowerCase()===email)
   if(helper)return{...base,name:name(helper,'Imię i nazwisko'),role:'helper',helperId:helper.id,helperCrewIds:links(helper,'Brygady'),hourlyRate:Number(helper.fields['Stawka godzinowa']||0)}
   const worker=(await list(WORKERS)).find(x=>String(x.fields['E-mail logowania']||'').toLowerCase()===email)
-  if(worker&&String(worker.fields.Status||'')!=='Nieaktywny')return{...base,name:name(worker,'Imię i nazwisko'),role:'worker',workerId:worker.id,hourlyRate:Number(worker.fields['Stawka godzinowa']||0),investorRate:Number(worker.fields['Stawka dla inwestora zł/h']||0),editLocked:worker.fields[EDIT_LOCK]===true}
+  if(worker&&String(worker.fields.Status||'')!=='Nieaktywny')return{...base,name:name(worker,'Imię i nazwisko'),role:'worker',workerId:worker.id,hourlyRate:Number(worker.fields['Stawka godzinowa']||0),investorRate:Number(worker.fields['Stawka dla inwestora zł/h']||0),editLocked:worker.fields[EDIT_LOCK]===true,dailyBreak:worker.fields[BREAK_FIELD]===true?DAILY_BREAK:0}
   return null
 }
 
@@ -50,7 +50,7 @@ async function bootstrap(s:Session){
 }
 const adminEmail=()=>String(Netlify.env.get('ADMIN_EMAIL')||'sebdafirma@gmail.com')
 const RADIO_USERS=['mkobos79@yahoo.com']
-const ws=(s:Session)=>({email:s.email,name:s.name,workerId:s.workerId||'',hourlyRate:s.hourlyRate||0,investorRate:s.investorRate||0})
+const ws=(s:Session)=>({email:s.email,name:s.name,workerId:s.workerId||'',hourlyRate:s.hourlyRate||0,investorRate:s.investorRate||0,dailyBreak:s.dailyBreak||0})
 const body=async(req:Request)=>await req.json().catch(()=>({}))as Record<string,unknown>
 const pair=([b,status]:[unknown,number])=>json(b,status)
 
@@ -128,7 +128,7 @@ const resources:Record<Resource,{table:string;fields:Record<string,string>;requi
   shifts:{table:'Ewidencja czasu pracy',required:'day',fields:{day:'Dzień',date:'Data',email:'Brygadzista',start:'Start',end:'Koniec',minutes:'Minuty',status:'Status',crewIds:'Brygada'}},
   helperShifts:{table:'Ewidencja pomocników',required:'day',fields:{day:'Dzień',date:'Data',helperIds:'Pomocnik',email:'E-mail',crewIds:'Brygada',siteIds:'Budowa',start:'Start',end:'Koniec',grossMinutes:'Minuty brutto',breakMinutes:'Przerwa min',paidMinutes:'Minuty płatne',hourlyRate:'Stawka godzinowa',amount:'Kwota',status:'Status',notes:'Uwagi'}},
   invoices:{table:'Faktury',required:'number',fields:{number:'Numer faktury',contractor:'Kontrahent',issued:'Data wystawienia',due:'Termin płatności',net:'Kwota netto',vat:'VAT',gross:'Kwota brutto',status:'Status płatności',paid:'Data zapłaty',notes:'Uwagi',siteIds:'Powiązana budowa'}},
-  workers:{table:'Pracownicy godzinowi',required:'name',fields:{name:'Imię i nazwisko',email:'E-mail logowania',phone:'Telefon',hourlyRate:'Stawka godzinowa',investorRate:'Stawka dla inwestora zł/h',status:'Status',notes:'Uwagi',editLocked:'Blokada edycji godzin'}},
+  workers:{table:'Pracownicy godzinowi',required:'name',fields:{name:'Imię i nazwisko',email:'E-mail logowania',phone:'Telefon',hourlyRate:'Stawka godzinowa',investorRate:'Stawka dla inwestora zł/h',status:'Status',notes:'Uwagi',editLocked:'Blokada edycji godzin',dailyBreak:'Przerwa 30 min dziennie'}},
   workerShifts:{table:'Ewidencja godzinowa',required:'day',fields:{day:'Dzień',date:'Data',workerIds:'Pracownik',email:'E-mail',siteIds:'Budowa',buildingIds:'Budynek',start:'Start',end:'Koniec',grossMinutes:'Minuty brutto',breakMinutes:'Przerwa min',paidMinutes:'Minuty płatne',hourlyRate:'Stawka godzinowa',amount:'Kwota',investorRate:'Stawka inwestora',investorAmount:'Kwota inwestor',description:'Opis prac',status:'Status'}},
   purchases:{table:'Zakupy',required:'description',fields:{description:'Opis',date:'Data',amount:'Kwota',siteIds:'Budowa',who:'Kto dodał',email:'E-mail',photo:'Zdjęcie faktury',notes:'Uwagi'}},
   costs:{table:'Koszty',required:'description',fields:{description:'Opis kosztu',date:'Data',category:'Kategoria',supplier:'Dostawca',net:'Kwota netto',gross:'Kwota brutto',paid:'Zapłacono',due:'Termin płatności',notes:'Uwagi',siteIds:'Powiązana budowa'}}

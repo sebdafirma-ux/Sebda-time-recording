@@ -37,6 +37,7 @@ export default function AccountsPanel({crews,workers,sites,onSaved,onMessage}:{c
     {m2&&input('people','Liczba osób','number')}
     {m2?input('status','Status'):<label>Status<select value={String(draft.status||'Aktywny')} onChange={e=>set('status',e.target.value)}><option>Aktywny</option><option>Nieaktywny</option></select></label>}
     {m2&&<label>Przypisane budowy<select multiple value={Array.isArray(draft.siteIds)?draft.siteIds as string[]:[]} onChange={e=>set('siteIds',Array.from(e.target.selectedOptions,x=>x.value))}>{sites.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select><small>Możesz zaznaczyć kilka pozycji.</small></label>}
+    {!m2&&<label className="check"><input type="checkbox" checked={Boolean(draft.dailyBreak)} onChange={e=>set('dailyBreak',e.target.checked)}/>Odejmuj 30 min przerwy raz dziennie</label>}
     {!m2&&<label className="check"><input type="checkbox" checked={Boolean(draft.editLocked)} onChange={e=>set('editLocked',e.target.checked)}/>Blokada edycji godzin — pracownik ma tylko START/STOP, budowę, raporty i zgłoszenia; poprawki robi admin</label>}
     {draft.id&&<label className="check"><input type="checkbox" checked={Boolean(draft.blocked)} onChange={e=>set('blocked',e.target.checked)}/>Konto zablokowane</label>}
     <label>Uwagi<textarea value={String(draft.notes||'')} onChange={e=>set('notes',e.target.value)}/></label></>}
