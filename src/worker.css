@@ -12,3 +12,4 @@
 .radio-widget{margin-bottom:14px}.radio-btn{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:999px;padding:12px 20px;font-weight:800;background:#111;color:#fff;cursor:pointer}.radio-btn.on{background:#d70015}.radio-widget small{display:block;color:#d70015;margin-top:6px}
 .oi-badge{display:block;margin:0 0 12px auto;width:148px;height:148px;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
 .day-edit{width:100%;margin-top:10px}.day-edit .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.day-edit small{color:#6e6e73}
+.reminder-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.reminder-links a{text-decoration:none}.reminder-hint{flex-basis:100%;color:#6e6e73}
