@@ -2,7 +2,7 @@
 
 ## Granice bezpieczeństwa
 
-`PWA → /api/* → Netlify Function → Airtable REST API`. Token PAT istnieje wyłącznie w zmiennych środowiskowych Netlify. Funkcja odczytuje rolę z podpisanego tokenu Identity i ponownie sprawdza `crewId` przy każdym zapisie. Brygadzista nie może podmienić brygady w treści żądania. Endpoint startowy zwraca tylko pola operacyjne — nigdy stawki ani rozliczenia.
+`PWA → /api/* → Netlify Function → Supabase (Postgres + Storage)` (od 16.12.2026; wcześniej Airtable, który na darmowym planie blokuje się po 1000 zapytaniach w miesiącu). Klucz `SUPABASE_SECRET_KEY` istnieje wyłącznie w zmiennych środowiskowych Netlify. Funkcja odczytuje rolę z podpisanego tokenu Identity i ponownie sprawdza `crewId` przy każdym zapisie. Brygadzista nie może podmienić brygady w treści żądania. Endpoint startowy zwraca tylko pola operacyjne — nigdy stawki ani rozliczenia.
 
 ## Kroki przed preview
 
@@ -20,7 +20,7 @@ Przeglądarki wymagają zgody użytkownika na notifications. Lokalna aplikacja m
 
 - Konto brygadzisty widzi jedynie przypisaną brygadę, jej budowy i budynki.
 - Zmiana identyfikatorów w żądaniu kończy się 403.
-- Brak tokenu Airtable w plikach `dist` i źródłach klienta.
+- Brak klucza Supabase w plikach `dist` i źródłach klienta.
 - Start drugi raz jest idempotentny; stop bez startu zwraca konflikt.
 - Raport tworzy rekord `Postęp robót`, a wpisany problem także `Problemy i dokumentacja`.
 - Admin ma wejście do modułu zarządczego; stawki i rozliczenia nie trafiają do endpointu brygadzisty.
