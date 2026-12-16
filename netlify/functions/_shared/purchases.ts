@@ -1,19 +1,15 @@
-import {create,esc,list,listFresh,type RecordRow} from './airtable'
+import {create,esc,list,listFresh,uploadAttachment,type RecordRow} from './airtable'
 import {warsawDate} from './report-export'
 import type {PurchaseRow} from '../../../src/types'
 
 export const PURCHASES='Zakupy'
-const PHOTO_FIELD_ID='fldjQys43wHNF1kIy' // Zakupy → Zdjęcie faktury
 const links=(r:RecordRow,key:string)=>Array.isArray(r.fields[key])?r.fields[key] as string[]:[]
 const num=(v:unknown)=>Number.isFinite(Number(v))?Number(v):0
 type Viewer={email:string;name:string;admin?:boolean}
 const daysAgo=(n:number)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date(Date.now()-n*86400000))
 
 async function uploadPhoto(recordId:string,b:Record<string,unknown>){
- const token=Netlify.env.get('AIRTABLE_TOKEN'),baseId=Netlify.env.get('AIRTABLE_BASE_ID');if(!token||!baseId)throw new Error('Brak konfiguracji Airtable')
- const up=await fetch(`https://content.airtable.com/v0/${baseId}/${recordId}/${PHOTO_FIELD_ID}/uploadAttachment`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({contentType:String(b.contentType||'image/jpeg'),file:String(b.base64||''),filename:String(b.filename||'faktura.jpg')})})
- if(!up.ok)console.error('Purchase photo upload failed',up.status,await up.text())
- return up.ok
+ return uploadAttachment(PURCHASES,recordId,'Zdjęcie faktury',{contentType:String(b.contentType||'image/jpeg'),base64:String(b.base64||''),filename:String(b.filename||'faktura.jpg')})
 }
 
 export async function addPurchase(v:Viewer,b:Record<string,unknown>):Promise<[unknown,number]>{

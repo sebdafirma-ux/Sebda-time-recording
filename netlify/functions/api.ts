@@ -1,7 +1,7 @@
 import {exportReport,validReportDates,warsawDate} from './_shared/report-export'
 import type{Config,Context}from'@netlify/functions'
 import{admin as identityAdmin,getUser,verifyRequestOrigin}from'@netlify/identity'
-import{create,esc,list,update,type RecordRow}from'./_shared/airtable'
+import{create,esc,list,update,uploadAttachment,type RecordRow}from'./_shared/airtable'
 import{WORKERS,EDIT_LOCK,BREAK_FIELD,DAILY_BREAK,loginEmail,capEnd,saveOwnShift,appendNote,hoursReport,myShifts,reportProblem,workerBootstrap,workerStart,workerStop}from'./_shared/hourly'
 import{investorReport}from'./_shared/investor'
 import{addPurchase,addPurchasePhoto,myPurchases,purchasePhoto}from'./_shared/purchases'
@@ -109,9 +109,8 @@ async function photo(req:Request,s:Session){
   const site=siteRows[0],building=buildingRows[0];if(!site||!building||!reportSiteAvailable(site)||!links(building,'Powiązana budowa').includes(siteId))return json({error:'Nieprawidłowa budowa lub budynek'},403)
   const crewId=s.role==='foreman'?s.crewId:s.role==='helper'?(s.helperCrewIds||[])[0]:s.role==='worker'?'':String(b.crewId||'')
   const now=new Date().toISOString(),fields:Record<string,unknown>={Opis:String(b.description||`Zdjęcie — ${s.name}`),'Data i godzina':now,'E-mail użytkownika':s.email,Użytkownik:s.name,Budowa:[siteId],Budynek:[buildingId]};if(crewId)fields.Brygada=[crewId]
-  const row=await create('Dokumentacja zdjęciowa',fields),token=Netlify.env.get('AIRTABLE_TOKEN'),baseId=Netlify.env.get('AIRTABLE_BASE_ID');if(!token||!baseId)throw new Error('Brak konfiguracji Airtable')
-  const up=await fetch(`https://content.airtable.com/v0/${baseId}/${row.id}/fldXLavA1BndzKond/uploadAttachment`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({contentType,file:base64,filename})})
-  if(!up.ok){console.error('Attachment upload failed',up.status,await up.text());throw new Error('Nie udało się wysłać zdjęcia')}
+  const row=await create('Dokumentacja zdjęciowa',fields)
+  if(!await uploadAttachment('Dokumentacja zdjęciowa',row.id,'Zdjęcie',{contentType,base64,filename}))throw new Error('Nie udało się wysłać zdjęcia')
   return json({id:row.id,createdAt:now},201)
 }
 
